@@ -1,0 +1,100 @@
+// 1차 리뷰(2026-11-29)에서 재현된 입력. 조용히 틀린 값을 내던 경우를 막는다.
+import { buildReport, dDay, detectRecurring, maskSensitive, nextBillingDate, parsePayment, type PaymentRow } from '../src';
+
+const TODAY = '2026-11-29';
+
+describe('돈이 나가지 않은 문자는 등록하지 않는다', () => {
+  it.each([
+    '[Web발신]\n신한카드(1234)취소 홍*동 17,000원(일시불)11/25 13:05 넷플릭스',
+    'KB국민카드1234 취소\n17,000원 11/25 13:05 넷플릭스',
+    '신한카드 승인거절 17,000원 11/25 13:05 넷플릭스 한도초과',
+    '넷플릭스 결제 실패 안내\n결제 금액: ₩13,500\n결제 시도일: 2026년 11월 25일',
+    'Your payment of $20.00 to Anthropic was declined.\nDate Nov 25, 2026',
+    '넷플릭스 결제 예정 안내 17,000원 2026-11-30',
+  ])('%s', (text) => {
+    expect(parsePayment(text, TODAY)).toMatchObject({ ok: false, reason: 'cancelled' });
+  });
+});
+
+describe('금액과 날짜를 엉뚱한 값으로 고르지 않는다', () => {
+  it.each([
+    '신한카드(1234)승인 홍*동 11/25 13:05 넷플릭스 17,000원 이번달 누적결제금액 120,000원',
+    '삼성1234승인 최*혁\n17,000원 일시불\n11/25 13:05 넷플릭스\n월누적 승인금액 240,000원',
+  ])('누적 금액: %s', (text) => {
+    expect(parsePayment(text, TODAY)).toMatchObject({ ok: true, payment: { amount: 17000 } });
+  });
+
+  it('가입일이 아니라 결제일을 고른다', () => {
+    const result = parsePayment('Notion 결제 영수증\n가입일 2025-03-01\n결제일 2026-11-02\n합계 $96.00', TODAY);
+    expect(result).toMatchObject({ ok: true, payment: { paidOn: '2026-11-02' } });
+  });
+
+  it('이용기간이 아니라 결제일을 고른다', () => {
+    const result = parsePayment(
+      '넷플릭스 결제 영수증\n이용기간 2026.10.25 ~ 2026.11.24\n결제일 2026.11.25\n결제금액 ₩13,500',
+      TODAY,
+    );
+    expect(result).toMatchObject({ ok: true, payment: { paidOn: '2026-11-25', amount: 13500 } });
+  });
+
+  it('표시 없는 날짜가 여러 개면 경고한다', () => {
+    const result = parsePayment('넷플릭스 17,000원 2026.11.20 2026.11.25', TODAY);
+    expect(result).toMatchObject({ ok: true, confidence: 'low', warnings: ['multiple_dates'] });
+  });
+});
+
+describe('승인번호와 카드 끝자리', () => {
+  it.each([
+    '신한카드(1234)승인 12,000원 11/25 13:05 동네빵집 승인No:12345678',
+    '신한카드(1234)승인 12,000원 11/25 13:05 동네빵집 승인번호 1234 5678',
+    '신한카드(1234)승인 12,000원 11/25 13:05 동네빵집 Approval ID 87654321',
+  ])('승인번호가 결과에 남지 않는다: %s', (text) => {
+    const result = parsePayment(text, TODAY);
+    expect(result).toMatchObject({ ok: true, payment: { merchant: '동네빵집', merchantKey: '동네빵집', cardLast4: '1234' } });
+    expect(JSON.stringify(result)).not.toMatch(/5678|8765/);
+  });
+
+  it('괄호 안 연도를 카드 끝자리로 읽지 않는다', () => {
+    const result = parsePayment('Receipt (2026)\nNetflix\nTotal $9.99\nPaid Nov 25, 2026\nVisa - 4242', TODAY);
+    expect(result).toMatchObject({ ok: true, payment: { cardLast4: '4242', paidOn: '2026-11-25' } });
+  });
+
+  it('날짜가 연달아 나와도 카드번호로 보지 않는다', () => {
+    const text = '2026-11-20 2026-11-25 2026.11.20 2026.11.25';
+    expect(maskSensitive(text).masked).toBe(text);
+  });
+
+  it('점으로 나눈 카드번호도 지운다', () => {
+    expect(maskSensitive('1234.5678.9012.3456')).toEqual({ masked: '[카드번호]', cardLast4: '3456' });
+  });
+});
+
+describe('말일 결제 구독', () => {
+  it('2월에 28일로 당겨진 뒤에도 다음 결제일은 31일이다', () => {
+    expect(nextBillingDate('2026-02-28', 'monthly', '2026-03-05', '2026-01-31')).toBe('2026-03-31');
+    expect(dDay('2026-02-28', 'monthly', '2026-03-29', '2026-01-31')).toBe(2);
+  });
+
+  it('원래 28일에 결제하는 구독은 그대로 28일이다', () => {
+    expect(nextBillingDate('2026-02-28', 'monthly', '2026-03-05', '2026-01-28')).toBe('2026-03-28');
+  });
+
+  it('리포트 추정도 같은 날짜를 쓴다', () => {
+    const report = buildReport(
+      [{ id: 's', name: 's', category: 'etc', amount: 1000, currency: 'KRW', billing_cycle: 'monthly', anchor_date: '2026-02-28', started_on: '2026-01-31', status: 'active' }],
+      [],
+      { from: '2026-03', to: '2026-03' },
+      '2026-03-29',
+    );
+    expect(report.totals).toEqual({}); // 3/31은 아직 오지 않았다.
+  });
+});
+
+describe('분기 결제를 월 결제로 보지 않는다', () => {
+  it('간격이 전부 3개월이면 후보가 아니다', () => {
+    const rows: PaymentRow[] = ['2026-03-10', '2026-06-10', '2026-09-10'].map((paid_on, i) => ({
+      id: `q${i}`, subscription_id: null, merchant_key: '정수기', merchant: '정수기', amount: 10000, currency: 'KRW', paid_on,
+    }));
+    expect(detectRecurring(rows)).toEqual([]);
+  });
+});
