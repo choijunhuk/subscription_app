@@ -1,0 +1,23 @@
+{
+  "name": "subscription-app-backend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "구독 관리 앱 백엔드: 결제 내용 파서, 마스킹, 반복 결제 판단, 집계, Supabase 스키마",
+  "main": "src/index.ts",
+  "scripts": {
+    "test": "jest",
+    "typecheck": "tsc --noEmit",
+    "check": "tsc --noEmit && jest",
+    "db:start": "supabase db start",
+    "db:reset": "supabase db reset",
+    "db:test": "supabase test db",
+    "db:types": "supabase gen types typescript --local > src/database.types.ts",
+    "db:stop": "supabase stop"
+  },
+  "devDependencies": {
+    "@types/jest": "^30.0.0",
+    "jest": "^30.5.2",
+    "ts-jest": "^29.4.15",
+    "typescript": "^6.0.3"
+  }
+}
