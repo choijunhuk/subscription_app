@@ -60,6 +60,7 @@ const { data, error } = await supabase.rpc(
 
 - `subscribe: true`: 구독으로 등록한다. 확인 화면의 "구독으로 등록" 스위치 값이다. 사전에 있는 서비스는 켠 상태를, 그 외는 끈 상태를 기본으로 권한다.
 - `subscribe: false`: 결제 기록만 남긴다. 같은 가맹점 결제가 쌓이면 4번의 후보로 올라온다.
+- `data.subscription_id`가 null이면 구독에 연결되지 않은 결제다 (구독으로 등록하지 않았거나, 해지한 구독이거나, 구독과 통화가 다른 경우).
 - `data.duplicate`가 true면 이미 등록한 결제다. "이미 등록된 결제입니다"라고 알린다.
 - 수동 입력 화면에서 저장할 때는 `{ subscribe, source: 'manual' }`을 넘긴다. 이때 `merchantKey`는 `merchantKeyOf(null, name, amount)`로 만든다.
 

@@ -11,7 +11,9 @@ export interface MaskResult {
 
 // 13~19자리 카드번호. 일부가 * 또는 x로 가려진 것도 잡는다 (1234-56**-****-7890).
 // 묶음을 3자리 이상으로 잡아서 '2026-11-20 2026-11-25' 같은 날짜 나열을 카드번호로 보지 않는다.
-const PAN = /\d[\d*xX]{3}(?:[ .-]?[\d*xX]{3,6}){2,4}/g;
+// 구분자는 공백, 점, 하이픈, en·em dash, 빗금, 밑줄을 두 글자까지 받는다.
+const PAN = /\d[\d*xX]{3}(?:[ .\-–—/_]{0,2}[\d*xX]{3,6}){2,4}/g;
+const PAN_SEPARATORS = /[ .\-–—/_]/g;
 // 숫자 승인번호는 8자리 한 덩어리이거나 '1234 5678'처럼 4자리 둘이다. 그 뒤의 금액·날짜 숫자는 건드리지 않는다.
 const APPROVAL =
   /(승인\s?(?:번호|코드|no\.?|#)|appr(?:oval)?\.?\s?(?:code|no\.?|number|id|#)|auth(?:orization)?\.?\s?(?:code|no\.?|number|id|#))\s*[:：#]?\s*(?:(?:\d{4}[ -]\d{4}|\d{4,16})(?!\d)|[0-9A-Za-z]{4,12})/gi;
@@ -19,7 +21,8 @@ const NAME = /[가-힣*]{2,4}(?=\s?님)/g;
 
 const LAST4_PATTERNS = [
   // 괄호 숫자는 카드·은행 이름 바로 뒤에 있을 때만 끝자리로 본다. '(2026)' 같은 연도를 피한다.
-  /(?:카드|체크|뱅크|은행)\s?\(?(\d{4})\)?(?!\d)/,
+  // '(5310*1234)'처럼 앞자리가 함께 적혀 있으면 뒤 4자리를 고른다.
+  /(?:카드|체크|뱅크|은행)\s?\(?(?:\d{4}\*+)?(\d{4})\)?(?!\d)/,
   /(?:^|\D)(\d{4})\s?(?:해외\s?)?승인/,
   /[*•xX]{2,}[ -]?(\d{4})(?!\d)/,
   /(?:끝자리|ending in|ends with)\s?(\d{4})(?!\d)/i,
@@ -28,7 +31,7 @@ const LAST4_PATTERNS = [
 
 /** 13자리 이상이면 카드번호로 본다. 뒤에 다른 숫자가 붙어 길어져도 지우는 쪽이 안전하다. */
 function isPan(match: string): boolean {
-  return match.replace(/[ .-]/g, '').length >= 13;
+  return match.replace(PAN_SEPARATORS, '').length >= 13;
 }
 
 export function maskSensitive(text: string): MaskResult {
@@ -36,7 +39,7 @@ export function maskSensitive(text: string): MaskResult {
 
   let masked = text.replace(PAN, (match) => {
     if (!isPan(match)) return match;
-    const compact = match.replace(/[ .-]/g, '');
+    const compact = match.replace(PAN_SEPARATORS, '');
     if (!cardLast4 && compact.length <= 19 && /^\d{4}$/.test(compact.slice(-4))) cardLast4 = compact.slice(-4);
     return '[카드번호]';
   });

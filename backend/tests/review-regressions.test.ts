@@ -90,6 +90,36 @@ describe('2차 리뷰: 승인번호 마스킹이 주변 숫자를 건드리지 �
   });
 });
 
+describe('후속 과제', () => {
+  it.each([
+    ['en dash', '1234–5678–9012–3456'],
+    ['빗금', '1234/5678/9012/3456'],
+    ['두 칸 공백', '1234  5678  9012  3456'],
+    ['밑줄', '1234_5678_9012_3456'],
+  ])('카드번호 구분자: %s', (_label, pan) => {
+    expect(maskSensitive(`결제 ${pan} 완료`)).toEqual({ masked: '결제 [카드번호] 완료', cardLast4: '3456' });
+  });
+
+  it('앞자리가 함께 적힌 카드에서 뒤 4자리를 고른다', () => {
+    expect(maskSensitive('신한카드(5310*1234)승인').cardLast4).toBe('1234');
+  });
+
+  it("'Amount'보다 'Total'을 고른다", () => {
+    const result = parsePayment('Claude Pro\nAmount $20.00\nTax $2.00\nTotal $22.00\nDate paid Nov 25, 2026', TODAY);
+    expect(result).toMatchObject({ ok: true, payment: { amount: 22, currency: 'USD' } });
+  });
+
+  it('외화 결제의 원화 환산액을 결제 금액으로 고르지 않는다', () => {
+    const result = parsePayment('신한카드(1234)해외승인 USD 20.00 (승인금액 27,500원) 11/25 ANTHROPIC', TODAY);
+    expect(result).toMatchObject({ ok: true, confidence: 'low', warnings: ['multiple_amounts'], payment: { amount: 20, currency: 'USD' } });
+  });
+
+  it('쉼표 소수점을 읽는다', () => {
+    const result = parsePayment('Spotify\nTotal € 9,99\nDate paid Nov 25, 2026', TODAY);
+    expect(result).toMatchObject({ ok: true, payment: { amount: 9.99, currency: 'EUR' } });
+  });
+});
+
 describe('말일 결제 구독', () => {
   it('2월에 28일로 당겨진 뒤에도 다음 결제일은 31일이다', () => {
     expect(nextBillingDate('2026-02-28', 'monthly', '2026-03-05', '2026-01-31')).toBe('2026-03-31');

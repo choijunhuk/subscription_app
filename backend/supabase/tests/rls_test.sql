@@ -1,7 +1,7 @@
 -- 권한(RLS)과 저장 함수 검증. 실행: npm run db:test
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(27);
+select plan(30);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'a@example.test'),
@@ -95,6 +95,22 @@ select results_eq(
   $$ values (5500::numeric(12, 2), '2222'::text) $$,
   '중복 결제를 다시 넣어도 구독은 바뀌지 않는다');
 
+-- 후속 과제: 해지한 구독, 통화가 다른 결제
+select public.save_subscription('신문', '신문', 20000, '2026-09-20', p_status => 'cancelled');
+select is(
+  public.register_payment('신문', '신문', 20000, '2026-11-20') ->> 'subscription_id',
+  null, '해지한 구독에는 새 결제를 연결하지 않는다');
+select is((public.save_subscription('신문', '신문', 20000, '2026-11-20')).status, 'active',
+  '후보로 다시 확정하면 구독이 되살아난다');
+
+select public.register_payment('claude', 'Claude', 20, '2026-11-24', p_currency => 'USD', p_subscribe => true);
+select public.register_payment('claude', 'Claude', 29000, '2026-11-25', p_currency => 'KRW');
+select results_eq(
+  $$ select s.amount, s.currency, (select count(*) from public.payments p where p.subscription_id = s.id)
+       from public.subscriptions s where merchant_key = 'claude' $$,
+  $$ values (20::numeric(12, 2), 'USD'::text, 1::bigint) $$,
+  '통화가 다른 결제는 구독에 연결하지 않고 구독 통화도 바꾸지 않는다');
+
 -- 사용자 B로 로그인
 set local request.jwt.claims to '{"sub":"00000000-0000-0000-0000-00000000000b","role":"authenticated"}';
 
@@ -120,7 +136,7 @@ select set_config('test.a_netflix',
   (select id::text from public.subscriptions
     where merchant_key = 'netflix' and user_id = '00000000-0000-0000-0000-00000000000a'), true);
 select is((select count(*) from public.subscriptions where name = '탈취'), 0::bigint, 'B는 A의 구독을 고칠 수 없다');
-select is((select count(*) from public.payments where user_id = '00000000-0000-0000-0000-00000000000a'), 13::bigint,
+select is((select count(*) from public.payments where user_id = '00000000-0000-0000-0000-00000000000a'), 16::bigint,
   'B는 A의 결제를 지울 수 없다');
 set local role authenticated;
 select throws_ok(

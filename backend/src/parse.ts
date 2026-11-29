@@ -55,7 +55,8 @@ const CURRENCY: Record<string, string> = {
 // 결제 금액이 아닌 숫자 앞에 붙는 말.
 // '누적결제금액', '월누적 승인금액'처럼 낱말이 더 붙어도 걸러야 하므로 뒤에 글자 몇 개를 허용한다.
 const NOT_PAYMENT = /(누적|잔액|한도|포인트|적립|할인|잔여|부가세|세금|vat|tax|subtotal|소계)[^\n\d]{0,8}$/i;
-const TOTAL_LABEL = /(합계|총\s?액|결제\s?금액|청구\s?금액|승인\s?금액|total|amount(\s?(paid|charged))?)\s*[:：]?\s*$/i;
+// 'Amount'나 '승인금액'만으로는 최종 금액인지 알 수 없어서 넣지 않는다 (세금 전 금액, 원화 환산액일 수 있다).
+const TOTAL_LABEL = /(합계|총\s?액|결제\s?금액|청구\s?금액|total|amount\s?(paid|charged|due))\s*[:：]?\s*$/i;
 const MAX_AMOUNT = 100_000_000;
 
 interface AmountHit {
@@ -68,7 +69,9 @@ interface AmountHit {
 function findAmount(text: string): { amount: number; currency: string; ambiguous: boolean } | null {
   const hits = new Map<number, AmountHit>();
   const add = (labelEnd: number, numberAt: number, digits: string, unit: string) => {
-    const amount = Number(digits.replace(/,/g, ''));
+    // '9,99'처럼 쉼표 뒤가 두 자리면 유럽식 소수점이다.
+    const european = /^\d{1,3}(\.\d{3})*,\d{2}$/.test(digits);
+    const amount = Number(european ? digits.replace(/\./g, '').replace(',', '.') : digits.replace(/,/g, ''));
     if (!(amount > 0) || amount > MAX_AMOUNT || hits.has(numberAt)) return;
     const before = text.slice(Math.max(0, labelEnd - 14), labelEnd);
     if (NOT_PAYMENT.test(before)) return;

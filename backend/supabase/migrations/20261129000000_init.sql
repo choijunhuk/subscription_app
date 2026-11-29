@@ -106,10 +106,13 @@ begin
     started_on = least(s.started_on, excluded.started_on)
   returning * into v_sub;
 
+  -- 통화가 같은 결제만 묶는다. 제외한 가맹점은 통화와 상관없이 전부 묶어서 후보에 다시 뜨지 않게 한다.
   update public.payments
      set subscription_id = v_sub.id
    where merchant_key = p_merchant_key
-     and subscription_id is null;
+     and user_id = (select auth.uid())
+     and subscription_id is null
+     and (currency = v_sub.currency or v_sub.status = 'excluded');
 
   -- 방금 연결한 결제까지 포함해 시작일·최근 결제일·금액을 맞춘다.
   -- least/greatest는 null을 무시하므로 결제가 아직 없으면 값이 그대로 남는다.
@@ -125,8 +128,10 @@ begin
              (array_agg(currency order by paid_on desc, created_at desc))[1] as last_currency
         from public.payments
        where subscription_id = v_sub.id
+         and user_id = (select auth.uid())
     ) p
    where s.id = v_sub.id
+     and s.user_id = (select auth.uid())
   returning s.* into v_sub;
 
   return v_sub;
@@ -135,7 +140,9 @@ $$;
 
 -- 결제 한 건을 등록한다. 같은 가맹점의 구독이 있으면 연결하고 결제일·금액을 최신으로 맞춘다.
 -- p_subscribe가 true면 구독이 없을 때 새로 만든다 (제외·해지 상태였다면 다시 활성화한다).
+-- 해지한 구독이나 통화가 다른 구독에는 연결하지 않는다. 그런 결제는 묶이지 않은 채 남아 후보로 다시 올라온다.
 -- 반환: { payment_id, subscription_id, duplicate }. 이미 있던 결제면 payment_id는 null, duplicate는 true.
+-- 구독에 연결하지 않았으면 subscription_id는 null이다.
 create function public.register_payment(
   p_merchant_key text,
   p_merchant text,
@@ -158,11 +165,15 @@ declare
   v_sub public.subscriptions;
   v_payment_id uuid;
   v_was_active boolean;
+  v_link_id uuid;
 begin
-  select * into v_sub from public.subscriptions where merchant_key = p_merchant_key;
-  v_was_active := v_sub.status = 'active';
+  select * into v_sub
+    from public.subscriptions
+   where merchant_key = p_merchant_key
+     and user_id = (select auth.uid());
+  v_was_active := v_sub.status = 'active' and v_sub.currency = p_currency;
 
-  if p_subscribe and (v_sub.id is null or v_sub.status <> 'active') then
+  if p_subscribe and (v_sub.id is null or v_sub.status <> 'active' or v_sub.currency <> p_currency) then
     v_sub := public.save_subscription(
       -- 되살리는 구독이면 사용자가 정해 둔 이름·주기·카테고리를 유지한다.
       p_merchant_key, coalesce(v_sub.name, p_name, p_merchant), p_amount, p_paid_on,
@@ -171,8 +182,12 @@ begin
     );
   end if;
 
+  if v_sub.status = 'excluded' or (v_sub.status = 'active' and v_sub.currency = p_currency) then
+    v_link_id := v_sub.id;
+  end if;
+
   insert into public.payments (subscription_id, merchant_key, merchant, amount, currency, paid_on, card_last4, source)
-  values (v_sub.id, p_merchant_key, p_merchant, p_amount, p_currency, p_paid_on, p_card_last4, p_source)
+  values (v_link_id, p_merchant_key, p_merchant, p_amount, p_currency, p_paid_on, p_card_last4, p_source)
   on conflict (user_id, merchant_key, amount, currency, paid_on) do nothing
   returning id into v_payment_id;
 
@@ -185,12 +200,13 @@ begin
       card_last4 = case when p_paid_on >= anchor_date then coalesce(p_card_last4, card_last4) else card_last4 end,
       anchor_date = greatest(anchor_date, p_paid_on),
       started_on = least(started_on, p_paid_on)
-    where id = v_sub.id;
+    where id = v_sub.id
+      and user_id = (select auth.uid());
   end if;
 
   return jsonb_build_object(
     'payment_id', v_payment_id,
-    'subscription_id', v_sub.id,
+    'subscription_id', v_link_id,
     'duplicate', v_payment_id is null
   );
 end;
