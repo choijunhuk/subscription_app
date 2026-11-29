@@ -40,7 +40,8 @@ export type ParseResult =
   /** 실패하면 저장하지 않고, 찾은 값(partial)만 채워서 수동 입력 화면으로 넘긴다. */
   | { ok: false; reason: ParseFailReason; partial: Partial<ParsedPayment>; maskedText: string };
 
-const NUM = String.raw`\d[\d,]*(?:\.\d{1,2})?`;
+// 숫자로 끝나게 잡아서 문장 부호(쉼표·마침표)가 금액에 붙지 않게 한다.
+const NUM = String.raw`\d[\d,.]*\d|\d`;
 const SYMBOL_FIRST = new RegExp(String.raw`(US\$|USD|\$|EUR|€|JPY|¥|GBP|£|KRW|₩|￦)\s?(${NUM})`, 'gi');
 const NUMBER_FIRST = new RegExp(String.raw`(${NUM})\s?(USD|EUR|JPY|GBP|KRW|달러|유로|엔|파운드|원)(?![a-z화])`, 'gi');
 
@@ -56,7 +57,7 @@ const CURRENCY: Record<string, string> = {
 // '누적결제금액', '월누적 승인금액'처럼 낱말이 더 붙어도 걸러야 하므로 뒤에 글자 몇 개를 허용한다.
 const NOT_PAYMENT = /(누적|잔액|한도|포인트|적립|할인|잔여|부가세|세금|vat|tax|subtotal|소계)[^\n\d]{0,8}$/i;
 // 'Amount'나 '승인금액'만으로는 최종 금액인지 알 수 없어서 넣지 않는다 (세금 전 금액, 원화 환산액일 수 있다).
-const TOTAL_LABEL = /(합계|총\s?액|결제\s?금액|청구\s?금액|total|amount\s?(paid|charged|due))\s*[:：]?\s*$/i;
+const TOTAL_LABEL = /(합계|총\s?액|결제\s?금액|청구\s?금액|total(\s?amount)?|amount\s?(paid|charged|due))\s*[:：]?\s*$/i;
 const MAX_AMOUNT = 100_000_000;
 
 interface AmountHit {
@@ -69,9 +70,12 @@ interface AmountHit {
 function findAmount(text: string): { amount: number; currency: string; ambiguous: boolean } | null {
   const hits = new Map<number, AmountHit>();
   const add = (labelEnd: number, numberAt: number, digits: string, unit: string) => {
-    // '9,99'처럼 쉼표 뒤가 두 자리면 유럽식 소수점이다.
+    // '9,99', '1.234,56'처럼 쉼표 뒤가 두 자리면 유럽식 소수점이고, '17.000'은 점이 천 단위 구분이다.
     const european = /^\d{1,3}(\.\d{3})*,\d{2}$/.test(digits);
-    const amount = Number(european ? digits.replace(/\./g, '').replace(',', '.') : digits.replace(/,/g, ''));
+    const dotThousands = /^\d{1,3}(\.\d{3})+$/.test(digits);
+    const amount = Number(
+      european ? digits.replace(/\./g, '').replace(',', '.') : digits.replace(dotThousands ? /[.,]/g : /,/g, ''),
+    );
     if (!(amount > 0) || amount > MAX_AMOUNT || hits.has(numberAt)) return;
     const before = text.slice(Math.max(0, labelEnd - 14), labelEnd);
     if (NOT_PAYMENT.test(before)) return;

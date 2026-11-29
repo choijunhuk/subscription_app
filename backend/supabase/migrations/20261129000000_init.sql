@@ -106,6 +106,14 @@ begin
     started_on = least(s.started_on, excluded.started_on)
   returning * into v_sub;
 
+  -- 제외·해지 상태에서 되살린 구독이면 통화가 다른 옛 결제가 붙어 있을 수 있다. 연결을 푼다.
+  update public.payments
+     set subscription_id = null
+   where subscription_id = v_sub.id
+     and user_id = (select auth.uid())
+     and v_sub.status <> 'excluded'
+     and currency <> v_sub.currency;
+
   -- 통화가 같은 결제만 묶는다. 제외한 가맹점은 통화와 상관없이 전부 묶어서 후보에 다시 뜨지 않게 한다.
   update public.payments
      set subscription_id = v_sub.id
@@ -173,7 +181,8 @@ begin
      and user_id = (select auth.uid());
   v_was_active := v_sub.status = 'active' and v_sub.currency = p_currency;
 
-  if p_subscribe and (v_sub.id is null or v_sub.status <> 'active' or v_sub.currency <> p_currency) then
+  -- 활성 구독과 통화가 다른 결제는 구독으로 등록하겠다고 해도 구독을 바꾸지 않는다.
+  if p_subscribe and (v_sub.id is null or v_sub.status <> 'active') then
     v_sub := public.save_subscription(
       -- 되살리는 구독이면 사용자가 정해 둔 이름·주기·카테고리를 유지한다.
       p_merchant_key, coalesce(v_sub.name, p_name, p_merchant), p_amount, p_paid_on,

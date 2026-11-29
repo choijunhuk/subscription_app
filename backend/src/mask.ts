@@ -29,6 +29,17 @@ const LAST4_PATTERNS = [
   /(?:visa|master(?:card)?|amex)\s?[-–]?\s?(\d{4})(?!\d)/i,
 ];
 
+/** 카드번호 검증식(Luhn). 전화번호나 주문번호를 카드번호로 착각해 끝자리를 잘못 뽑지 않게 한다. */
+function passesLuhn(digits: string): boolean {
+  let sum = 0;
+  for (let i = 0; i < digits.length; i += 1) {
+    let n = Number(digits[digits.length - 1 - i]);
+    if (i % 2 === 1) n = n * 2 > 9 ? n * 2 - 9 : n * 2;
+    sum += n;
+  }
+  return sum % 10 === 0;
+}
+
 /** 13자리 이상이면 카드번호로 본다. 뒤에 다른 숫자가 붙어 길어져도 지우는 쪽이 안전하다. */
 function isPan(match: string): boolean {
   return match.replace(PAN_SEPARATORS, '').length >= 13;
@@ -40,7 +51,9 @@ export function maskSensitive(text: string): MaskResult {
   let masked = text.replace(PAN, (match) => {
     if (!isPan(match)) return match;
     const compact = match.replace(PAN_SEPARATORS, '');
-    if (!cardLast4 && compact.length <= 19 && /^\d{4}$/.test(compact.slice(-4))) cardLast4 = compact.slice(-4);
+    // 지우는 것은 넓게, 끝자리로 믿는 것은 좁게: 일부가 가려졌거나 검증식을 통과한 번호만 쓴다.
+    const trusted = /[*xX]/.test(compact) || passesLuhn(compact);
+    if (!cardLast4 && trusted && compact.length <= 19 && /^\d{4}$/.test(compact.slice(-4))) cardLast4 = compact.slice(-4);
     return '[카드번호]';
   });
 

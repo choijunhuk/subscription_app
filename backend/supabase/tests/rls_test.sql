@@ -1,7 +1,7 @@
 -- 권한(RLS)과 저장 함수 검증. 실행: npm run db:test
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(30);
+select plan(33);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'a@example.test'),
@@ -111,6 +111,28 @@ select results_eq(
   $$ values (20::numeric(12, 2), 'USD'::text, 1::bigint) $$,
   '통화가 다른 결제는 구독에 연결하지 않고 구독 통화도 바꾸지 않는다');
 
+-- 후속 과제 리뷰에서 나온 경우
+select is(
+  public.register_payment('claude', 'Claude', 27500, '2026-11-26', p_currency => 'KRW', p_card_last4 => '9999',
+    p_subscribe => true) ->> 'subscription_id',
+  null, '구독으로 등록하겠다고 해도 통화가 다르면 연결하지 않는다');
+select results_eq(
+  $$ select amount, currency, anchor_date, started_on, card_last4 from public.subscriptions where merchant_key = 'claude' $$,
+  $$ values (20::numeric(12, 2), 'USD'::text, '2026-11-24'::date, '2026-11-24'::date, null::text) $$,
+  '연결하지 않은 결제는 구독을 바꾸지 않는다');
+
+select public.save_subscription('혼합', '혼합', 10000, '2026-10-01', p_status => 'excluded');
+select public.register_payment('혼합', '혼합', 10000, '2026-10-15');
+select public.register_payment('혼합', '혼합', 20, '2026-11-20', p_currency => 'USD');
+select public.register_payment('혼합', '혼합', 10000, '2026-11-15', p_subscribe => true);
+select results_eq(
+  $$ select s.status, s.currency, s.amount, s.anchor_date,
+            (select count(*) from public.payments p where p.subscription_id = s.id and p.currency = 'KRW'),
+            (select count(*) from public.payments p where p.subscription_id = s.id and p.currency <> 'KRW')
+       from public.subscriptions s where merchant_key = '혼합' $$,
+  $$ values ('active'::text, 'KRW'::text, 10000::numeric(12, 2), '2026-11-15'::date, 2::bigint, 0::bigint) $$,
+  '제외했던 가맹점을 되살리면 통화가 다른 옛 결제는 연결이 풀린다');
+
 -- 사용자 B로 로그인
 set local request.jwt.claims to '{"sub":"00000000-0000-0000-0000-00000000000b","role":"authenticated"}';
 
@@ -136,7 +158,7 @@ select set_config('test.a_netflix',
   (select id::text from public.subscriptions
     where merchant_key = 'netflix' and user_id = '00000000-0000-0000-0000-00000000000a'), true);
 select is((select count(*) from public.subscriptions where name = '탈취'), 0::bigint, 'B는 A의 구독을 고칠 수 없다');
-select is((select count(*) from public.payments where user_id = '00000000-0000-0000-0000-00000000000a'), 16::bigint,
+select is((select count(*) from public.payments where user_id = '00000000-0000-0000-0000-00000000000a'), 20::bigint,
   'B는 A의 결제를 지울 수 없다');
 set local role authenticated;
 select throws_ok(

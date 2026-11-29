@@ -141,19 +141,19 @@ describe('parsePayment: 실패하면 저장하지 않는다', () => {
 describe('민감정보 마스킹', () => {
   it('카드번호와 승인번호는 결과 어디에도 남지 않는다', () => {
     const result = parsePayment(
-      '카드번호 1234-5678-9012-3456 승인번호: 12345678 넷플릭스 17,000원 2026.11.25',
+      '카드번호 4539-1488-0343-6467 승인번호: 12345678 넷플릭스 17,000원 2026.11.25',
       TODAY,
     );
-    expect(result).toMatchObject({ ok: true, payment: { cardLast4: '3456', amount: 17000, paidOn: '2026-11-25' } });
+    expect(result).toMatchObject({ ok: true, payment: { cardLast4: '6467', amount: 17000, paidOn: '2026-11-25' } });
     const everything = JSON.stringify(result);
-    expect(everything).not.toContain('5678');
-    expect(everything).not.toContain('9012');
+    expect(everything).not.toContain('1488');
+    expect(everything).not.toContain('0343');
     expect(everything).not.toContain('12345678');
   });
 
   it.each([
-    ['구분자 없는 16자리', '1234567890123456', '3456'],
-    ['공백 구분', '1234 5678 9012 3456', '3456'],
+    ['구분자 없는 16자리', '4539148803436467', '6467'],
+    ['공백 구분', '4539 1488 0343 6467', '6467'],
     ['일부가 가려진 번호', '5327-12**-****-9876', '9876'],
     ['15자리 (아멕스)', '3782-822463-10005', '0005'],
   ])('%s', (_label, pan, last4) => {
@@ -163,7 +163,7 @@ describe('민감정보 마스킹', () => {
   });
 
   it('카드번호 뒤에 다른 숫자가 붙어도 지운다', () => {
-    expect(maskSensitive('1234-5678-9012-3456 123456').masked).not.toContain('9012');
+    expect(maskSensitive('4539-1488-0343-6467 123456').masked).not.toContain('0343');
   });
 
   it('이름과 영문 승인번호도 지운다', () => {
