@@ -140,6 +140,33 @@ describe('후속 과제 리뷰', () => {
   });
 });
 
+describe('2차 후속 과제', () => {
+  it.each([
+    ['공백 낀 하이픈', '4539 - 1488 - 0343 - 6467'],
+    ['공백 낀 en dash', '4539 – 1488 – 0343 – 6467'],
+    ['공백 낀 빗금', '4539 / 1488 / 0343 / 6467'],
+    ['탭', '4539\t1488\t0343\t6467'],
+    ['가운뎃점', '4539·1488·0343·6467'],
+  ])('카드번호 구분자: %s', (_label, pan) => {
+    expect(maskSensitive(`결제 ${pan} 완료`)).toEqual({ masked: '결제 [카드번호] 완료', cardLast4: '6467' });
+  });
+
+  it('카드번호 뒤의 날짜를 함께 지우지 않는다', () => {
+    const result = parsePayment('넷플릭스 17,000원\n카드 5310-12**-****-1234  2026-11-25 13:05', TODAY);
+    expect(result).toMatchObject({ ok: true, payment: { amount: 17000, paidOn: '2026-11-25', cardLast4: '1234' } });
+  });
+
+  it('카드번호 뒤의 금액을 함께 지우지 않는다', () => {
+    const result = parsePayment('넷플릭스 카드 4539148803436467 170,000원 2026.11.25', TODAY);
+    expect(result).toMatchObject({ ok: true, payment: { amount: 170000, cardLast4: '6467' } });
+    expect(result.maskedText).toBe('넷플릭스 카드 [카드번호] 170,000원 2026.11.25');
+  });
+
+  it('검증식을 통과하지 못한 긴 숫자열은 통째로 지우고 끝자리로 쓰지 않는다', () => {
+    expect(maskSensitive('1234-5678-9012-3456 123')).toEqual({ masked: '[카드번호]', cardLast4: null });
+  });
+});
+
 describe('말일 결제 구독', () => {
   it('2월에 28일로 당겨진 뒤에도 다음 결제일은 31일이다', () => {
     expect(nextBillingDate('2026-02-28', 'monthly', '2026-03-05', '2026-01-31')).toBe('2026-03-31');

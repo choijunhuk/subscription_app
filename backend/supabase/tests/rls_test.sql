@@ -1,7 +1,7 @@
 -- 권한(RLS)과 저장 함수 검증. 실행: npm run db:test
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(33);
+select plan(34);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'a@example.test'),
@@ -133,6 +133,15 @@ select results_eq(
   $$ values ('active'::text, 'KRW'::text, 10000::numeric(12, 2), '2026-11-15'::date, 2::bigint, 0::bigint) $$,
   '제외했던 가맹점을 되살리면 통화가 다른 옛 결제는 연결이 풀린다');
 
+-- 중복 결제의 반환값은 기존 결제의 실제 연결 상태다
+select public.save_subscription('요가', '요가', 80000, '2026-09-05', p_status => 'cancelled');
+select public.register_payment('요가', '요가', 80000, '2026-11-05');
+update public.subscriptions set status = 'active' where merchant_key = '요가';
+select is(
+  public.register_payment('요가', '요가', 80000, '2026-11-05'),
+  '{"payment_id": null, "subscription_id": null, "duplicate": true}'::jsonb,
+  '중복 결제는 기존 결제가 연결되지 않았으면 subscription_id를 null로 돌려준다');
+
 -- 사용자 B로 로그인
 set local request.jwt.claims to '{"sub":"00000000-0000-0000-0000-00000000000b","role":"authenticated"}';
 
@@ -158,7 +167,7 @@ select set_config('test.a_netflix',
   (select id::text from public.subscriptions
     where merchant_key = 'netflix' and user_id = '00000000-0000-0000-0000-00000000000a'), true);
 select is((select count(*) from public.subscriptions where name = '탈취'), 0::bigint, 'B는 A의 구독을 고칠 수 없다');
-select is((select count(*) from public.payments where user_id = '00000000-0000-0000-0000-00000000000a'), 20::bigint,
+select is((select count(*) from public.payments where user_id = '00000000-0000-0000-0000-00000000000a'), 21::bigint,
   'B는 A의 결제를 지울 수 없다');
 set local role authenticated;
 select throws_ok(
