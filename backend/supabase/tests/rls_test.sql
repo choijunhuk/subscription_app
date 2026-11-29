@@ -1,7 +1,7 @@
 -- 권한(RLS)과 저장 함수 검증. 실행: npm run db:test
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(24);
+select plan(27);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'a@example.test'),
@@ -70,6 +70,31 @@ select results_eq(
 select ok(not has_table_privilege('authenticated', 'public.payments', 'truncate'), 'truncate 권한이 없다 (payments)');
 select ok(not has_table_privilege('authenticated', 'public.subscriptions', 'truncate'), 'truncate 권한이 없다 (subscriptions)');
 
+-- 2차 리뷰에서 재현된 경우
+select public.register_payment('필라테스', '필라테스', 55000, '2026-10-10');
+select public.register_payment('필라테스', '필라테스', 60000, '2026-11-10');
+select public.register_payment('필라테스', '필라테스', 55000, '2026-09-10', p_subscribe => true);
+select results_eq(
+  $$ select amount, anchor_date, started_on from public.subscriptions where merchant_key = '필라테스' $$,
+  $$ values (60000::numeric(12, 2), '2026-11-10'::date, '2026-09-10'::date) $$,
+  '옛 결제로 구독을 만들어도 금액과 결제일은 가장 최근 결제를 따른다');
+
+select public.save_subscription('어학원', '영어학원', 300000, '2026-01-15', p_billing_cycle => 'yearly', p_category => 'education');
+update public.subscriptions set status = 'cancelled' where merchant_key = '어학원';
+select public.register_payment('어학원', '어학원', 300000, '2026-11-15', p_subscribe => true);
+select results_eq(
+  $$ select name, billing_cycle, category, status from public.subscriptions where merchant_key = '어학원' $$,
+  $$ values ('영어학원'::text, 'yearly'::text, 'education'::text, 'active'::text) $$,
+  '되살린 구독은 주기와 카테고리를 유지한다');
+
+select public.register_payment('tving', '티빙', 7900, '2026-11-22', p_card_last4 => '1111', p_subscribe => true);
+select public.register_payment('tving', '티빙', 5500, '2026-11-22', p_card_last4 => '2222');
+select public.register_payment('tving', '티빙', 7900, '2026-11-22', p_card_last4 => '1111');
+select results_eq(
+  $$ select amount, card_last4 from public.subscriptions where merchant_key = 'tving' $$,
+  $$ values (5500::numeric(12, 2), '2222'::text) $$,
+  '중복 결제를 다시 넣어도 구독은 바뀌지 않는다');
+
 -- 사용자 B로 로그인
 set local request.jwt.claims to '{"sub":"00000000-0000-0000-0000-00000000000b","role":"authenticated"}';
 
@@ -95,7 +120,7 @@ select set_config('test.a_netflix',
   (select id::text from public.subscriptions
     where merchant_key = 'netflix' and user_id = '00000000-0000-0000-0000-00000000000a'), true);
 select is((select count(*) from public.subscriptions where name = '탈취'), 0::bigint, 'B는 A의 구독을 고칠 수 없다');
-select is((select count(*) from public.payments where user_id = '00000000-0000-0000-0000-00000000000a'), 7::bigint,
+select is((select count(*) from public.payments where user_id = '00000000-0000-0000-0000-00000000000a'), 13::bigint,
   'B는 A의 결제를 지울 수 없다');
 set local role authenticated;
 select throws_ok(

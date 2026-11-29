@@ -69,6 +69,27 @@ describe('승인번호와 카드 끝자리', () => {
   });
 });
 
+describe('2차 리뷰: 승인번호 마스킹이 주변 숫자를 건드리지 않는다', () => {
+  it.each([
+    ['[Web발신]\n신한카드(1234)승인 홍*동 승인번호 12345678 13,500원 11/25 13:05 넷플릭스', 13500, '2026-11-25'],
+    ['넷플릭스 결제\n결제일 2026.11.25\n승인번호 1234-5678 13,500원', 13500, '2026-11-25'],
+    ['넷플릭스 승인번호 12345678 2026.11.25 13:05 13,500원', 13500, '2026-11-25'],
+  ])('%s', (text, amount, paidOn) => {
+    const result = parsePayment(text, TODAY);
+    expect(result).toMatchObject({ ok: true, payment: { amount, paidOn, serviceKey: 'netflix' } });
+    expect(JSON.stringify(result)).not.toContain('5678');
+  });
+
+  it.each([
+    ['STARBUCKS GANGNAM\n2026-11-25 13:05\nTOTAL 5,500원\nVISA ****1234\nAPPR CODE 0A12BC', '0A12BC'],
+    ['Corner Bakery\nNov 25, 2026\nTotal $12.00\nApproval # A1B2C3', 'A1B2C3'],
+    ['동네빵집 12,000원 11/25 13:05 신한카드(1234) 승인코드 AB12CD', 'AB12CD'],
+    ['Corner Bakery\nNov 25, 2026\nTotal $12.00\nAuth. Code: X9Y8Z7', 'X9Y8Z7'],
+  ])('영숫자 승인코드가 결과에 남지 않는다: %s', (text, code) => {
+    expect(JSON.stringify(parsePayment(text, TODAY)).toUpperCase()).not.toContain(code);
+  });
+});
+
 describe('말일 결제 구독', () => {
   it('2월에 28일로 당겨진 뒤에도 다음 결제일은 31일이다', () => {
     expect(nextBillingDate('2026-02-28', 'monthly', '2026-03-05', '2026-01-31')).toBe('2026-03-31');

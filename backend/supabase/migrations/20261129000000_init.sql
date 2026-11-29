@@ -111,10 +111,21 @@ begin
    where merchant_key = p_merchant_key
      and subscription_id is null;
 
-  -- least는 null을 무시하므로 결제가 아직 없으면 시작일이 그대로 남는다.
-  update public.subscriptions s
-     set started_on = least(s.started_on, p.first_paid_on)
-    from (select min(paid_on) as first_paid_on from public.payments where subscription_id = v_sub.id) p
+  -- 방금 연결한 결제까지 포함해 시작일·최근 결제일·금액을 맞춘다.
+  -- least/greatest는 null을 무시하므로 결제가 아직 없으면 값이 그대로 남는다.
+  update public.subscriptions s set
+    started_on = least(s.started_on, p.first_paid_on),
+    anchor_date = greatest(s.anchor_date, p.last_paid_on),
+    amount = case when p.last_paid_on > s.anchor_date then p.last_amount else s.amount end,
+    currency = case when p.last_paid_on > s.anchor_date then p.last_currency else s.currency end
+    from (
+      select min(paid_on) as first_paid_on,
+             max(paid_on) as last_paid_on,
+             (array_agg(amount order by paid_on desc, created_at desc))[1] as last_amount,
+             (array_agg(currency order by paid_on desc, created_at desc))[1] as last_currency
+        from public.payments
+       where subscription_id = v_sub.id
+    ) p
    where s.id = v_sub.id
   returning s.* into v_sub;
 
@@ -146,16 +157,27 @@ as $$
 declare
   v_sub public.subscriptions;
   v_payment_id uuid;
+  v_was_active boolean;
 begin
   select * into v_sub from public.subscriptions where merchant_key = p_merchant_key;
+  v_was_active := v_sub.status = 'active';
 
   if p_subscribe and (v_sub.id is null or v_sub.status <> 'active') then
     v_sub := public.save_subscription(
-      -- 되살리는 구독이면 사용자가 고쳐 둔 이름을 유지한다.
+      -- 되살리는 구독이면 사용자가 정해 둔 이름·주기·카테고리를 유지한다.
       p_merchant_key, coalesce(v_sub.name, p_name, p_merchant), p_amount, p_paid_on,
-      p_currency, p_billing_cycle, p_category, p_service_key, p_card_last4, 'active'
+      p_currency, coalesce(v_sub.billing_cycle, p_billing_cycle), coalesce(v_sub.category, p_category),
+      coalesce(v_sub.service_key, p_service_key), p_card_last4, 'active'
     );
-  elsif v_sub.status = 'active' then
+  end if;
+
+  insert into public.payments (subscription_id, merchant_key, merchant, amount, currency, paid_on, card_last4, source)
+  values (v_sub.id, p_merchant_key, p_merchant, p_amount, p_currency, p_paid_on, p_card_last4, p_source)
+  on conflict (user_id, merchant_key, amount, currency, paid_on) do nothing
+  returning id into v_payment_id;
+
+  -- 새로 들어간 결제일 때만 구독을 갱신한다. 중복 결제는 아무것도 바꾸지 않는다.
+  if v_payment_id is not null and v_was_active then
     -- 더 최근 결제면 금액·결제일을 갱신하고, 더 옛 결제면 시작일만 당긴다.
     update public.subscriptions set
       amount = case when p_paid_on >= anchor_date then p_amount else amount end,
@@ -165,11 +187,6 @@ begin
       started_on = least(started_on, p_paid_on)
     where id = v_sub.id;
   end if;
-
-  insert into public.payments (subscription_id, merchant_key, merchant, amount, currency, paid_on, card_last4, source)
-  values (v_sub.id, p_merchant_key, p_merchant, p_amount, p_currency, p_paid_on, p_card_last4, p_source)
-  on conflict (user_id, merchant_key, amount, currency, paid_on) do nothing
-  returning id into v_payment_id;
 
   return jsonb_build_object(
     'payment_id', v_payment_id,
