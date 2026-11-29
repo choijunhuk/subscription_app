@@ -65,7 +65,7 @@ describe('승인번호와 카드 끝자리', () => {
   });
 
   it('점으로 나눈 카드번호도 지운다', () => {
-    expect(maskSensitive('1234.5678.9012.3456')).toEqual({ masked: '[카드번호]', cardLast4: '3456' });
+    expect(maskSensitive('4539.1488.0343.6467')).toEqual({ masked: '[카드번호]', cardLast4: '6467' });
   });
 });
 
@@ -87,6 +87,56 @@ describe('2차 리뷰: 승인번호 마스킹이 주변 숫자를 건드리지 �
     ['Corner Bakery\nNov 25, 2026\nTotal $12.00\nAuth. Code: X9Y8Z7', 'X9Y8Z7'],
   ])('영숫자 승인코드가 결과에 남지 않는다: %s', (text, code) => {
     expect(JSON.stringify(parsePayment(text, TODAY)).toUpperCase()).not.toContain(code);
+  });
+});
+
+describe('후속 과제', () => {
+  it.each([
+    ['en dash', '4539–1488–0343–6467'],
+    ['빗금', '4539/1488/0343/6467'],
+    ['두 칸 공백', '4539  1488  0343  6467'],
+    ['밑줄', '4539_1488_0343_6467'],
+  ])('카드번호 구분자: %s', (_label, pan) => {
+    expect(maskSensitive(`결제 ${pan} 완료`)).toEqual({ masked: '결제 [카드번호] 완료', cardLast4: '6467' });
+  });
+
+  it('앞자리가 함께 적힌 카드에서 뒤 4자리를 고른다', () => {
+    expect(maskSensitive('신한카드(5310*1234)승인').cardLast4).toBe('1234');
+  });
+
+  it("'Amount'보다 'Total'을 고른다", () => {
+    const result = parsePayment('Claude Pro\nAmount $20.00\nTax $2.00\nTotal $22.00\nDate paid Nov 25, 2026', TODAY);
+    expect(result).toMatchObject({ ok: true, payment: { amount: 22, currency: 'USD' } });
+  });
+
+  it('외화 결제의 원화 환산액을 결제 금액으로 고르지 않는다', () => {
+    const result = parsePayment('신한카드(1234)해외승인 USD 20.00 (승인금액 27,500원) 11/25 ANTHROPIC', TODAY);
+    expect(result).toMatchObject({ ok: true, confidence: 'low', warnings: ['multiple_amounts'], payment: { amount: 20, currency: 'USD' } });
+  });
+
+  it('쉼표 소수점을 읽는다', () => {
+    const result = parsePayment('Spotify\nTotal € 9,99\nDate paid Nov 25, 2026', TODAY);
+    expect(result).toMatchObject({ ok: true, payment: { amount: 9.99, currency: 'EUR' } });
+  });
+});
+
+describe('후속 과제 리뷰', () => {
+  it.each([
+    ['신한카드(1234)승인 홍*동 29,000원 11/25 13:05 넷플릭스 문의 1544-7000/1588-8100', '1234'],
+    ['신한카드(1234)승인 홍*동 29,000원 11/25 13:05 넷플릭스 문의 1544-7000  1588-8100', '1234'],
+    ['Visa ending in 4242\nInvoice 2026_1125_000123\nTotal $20.00\nDate paid Nov 25, 2026\nAnthropic', '4242'],
+  ])('전화번호·주문번호를 카드 끝자리로 읽지 않는다: %s', (text, last4) => {
+    expect(parsePayment(text, TODAY)).toMatchObject({ ok: true, payment: { cardLast4: last4 } });
+  });
+
+  it.each([
+    ['Spotify\nTotal € 9,99, Date paid Nov 25, 2026', 9.99, 'EUR'],
+    ['Spotify\nTotal € 1.234,56\nDate paid Nov 25, 2026', 1234.56, 'EUR'],
+    ['넷플릭스 결제 17,000원. 2026.11.25', 17000, 'KRW'],
+    ['Claude\nTotal amount $22.00\nPrice $20.00\nDate paid Nov 25, 2026', 22, 'USD'],
+    ['[Web발신]\n신한카드(1234)해외승인 최*혁 USD 20.00 11/25 03:12 ANTHROPIC', 20, 'USD'],
+  ])('금액 표기: %s', (text, amount, currency) => {
+    expect(parsePayment(text, TODAY)).toMatchObject({ ok: true, confidence: 'high', payment: { amount, currency } });
   });
 });
 
