@@ -1,0 +1,90 @@
+// 화면에서 쓰는 데이터 함수. Supabase 호출과 데모 저장소 분기는 여기에만 둔다.
+import {
+  type Database,
+  type ParsedPayment,
+  type SubscriptionCandidate,
+  toRegisterPaymentArgs,
+  toSaveSubscriptionArgs,
+} from '@/lib/backend';
+import { isDemoMode } from '@/lib/config';
+import { demoAuth } from '@/lib/demo-auth';
+import { demoStore } from '@/lib/demo-store';
+import { getSupabase } from '@/lib/supabase';
+
+export type SubscriptionRowT = Database['public']['Tables']['subscriptions']['Row'];
+export type PaymentRowT = Database['public']['Tables']['payments']['Row'];
+
+export async function fetchSubscriptions(): Promise<SubscriptionRowT[]> {
+  if (isDemoMode) return demoStore.subscriptions();
+  const { data, error } = await getSupabase().from('subscriptions').select('*');
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function fetchPayments(): Promise<PaymentRowT[]> {
+  if (isDemoMode) return demoStore.payments();
+  const { data, error } = await getSupabase().from('payments').select('*').order('paid_on', { ascending: true });
+  if (error) throw error;
+  return data ?? [];
+}
+
+/** 알림 기간 변경, 해지 등 구독 한 칸 수정. */
+export async function updateSubscription(
+  id: string,
+  patch: { notify_days_before?: number | null; status?: 'active' | 'cancelled' },
+): Promise<void> {
+  if (isDemoMode) return demoStore.updateSubscription(id, patch);
+  const { error } = await getSupabase().from('subscriptions').update(patch).eq('id', id);
+  if (error) throw error;
+}
+
+/** 구독 후보 확정('active') 또는 제외('excluded'). name을 주면 그 이름으로 저장한다. */
+export async function saveCandidate(
+  candidate: SubscriptionCandidate,
+  status: 'active' | 'excluded',
+  name?: string,
+): Promise<void> {
+  if (isDemoMode) return demoStore.saveCandidate(candidate, status, name);
+  const args = toSaveSubscriptionArgs({ ...candidate, name: name ?? candidate.name }, status);
+  const { error } = await getSupabase().rpc('save_subscription', {
+    ...args,
+    p_service_key: args.p_service_key ?? undefined,
+  });
+  if (error) throw error;
+}
+
+export interface RegisterResult {
+  paymentId: string;
+  subscriptionId: string | null;
+  duplicate: boolean;
+}
+
+/** 확인된 결제를 저장한다. 같은 결제가 이미 있으면 duplicate가 true로 온다. */
+export async function registerPayment(
+  payment: ParsedPayment,
+  options: { subscribe: boolean; source: 'paste' | 'manual' },
+): Promise<RegisterResult> {
+  if (isDemoMode) {
+    return demoStore.register(payment, options.subscribe, options.source);
+  }
+  const args = toRegisterPaymentArgs(payment, options);
+  const { data, error } = await getSupabase().rpc('register_payment', {
+    ...args,
+    // 타입 정의는 null을 허용하지 않으므로 빈 값은 생략한다.
+    p_card_last4: args.p_card_last4 ?? undefined,
+    p_service_key: args.p_service_key ?? undefined,
+  });
+  if (error) throw error;
+
+  const r = data as unknown as { payment_id: string; subscription_id: string | null; duplicate: boolean };
+  return { paymentId: r.payment_id, subscriptionId: r.subscription_id, duplicate: r.duplicate };
+}
+
+export async function signOutUser(): Promise<void> {
+  if (isDemoMode) {
+    demoAuth.signOut();
+    return demoStore.signOut();
+  }
+  const { error } = await getSupabase().auth.signOut();
+  if (error) throw error;
+}
