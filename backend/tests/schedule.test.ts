@@ -55,7 +55,10 @@ describe('upcomingReminders', () => {
 
   it('연 결제도 다음 회차를 찾고, 전체 개수를 제한한다', () => {
     const yearly = upcomingReminders([sub('y', '2026-03-01', { cycle: 'yearly' })], '2026-12-24');
-    expect(yearly.map((r) => r.billingOn)).toEqual(['2027-03-01']);
+    expect(yearly.map((r) => r.billingOn)).toEqual(['2027-03-01', '2028-03-01', '2029-03-01']);
+    // 이번 회차의 알림 날짜가 이미 지났어도 다음 해 알림은 남는다.
+    const late = upcomingReminders([sub('l', '2025-12-28', { cycle: 'yearly', notifyDays: 7 })], '2026-12-24', { perItem: 1 });
+    expect(late.map((r) => r.billingOn)).toEqual(['2027-12-28']);
     const many = Array.from({ length: 40 }, (_, i) => sub(`s${i}`, '2026-12-10'));
     expect(upcomingReminders(many, '2026-12-24')).toHaveLength(60);
   });

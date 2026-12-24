@@ -18,18 +18,23 @@ export function useSession() {
 
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(!isDemoMode && isSupabaseConfigured);
+  // 로그아웃이 확인된 경우만 true. 오프라인이라 세션을 못 읽은 것과 구분한다.
+  const [signedOut, setSignedOut] = useState(false);
 
   useEffect(() => {
     if (isDemoMode || !isSupabaseConfigured) return;
     const sb = getSupabase();
 
-    sb.auth.getSession().then(({ data }) => {
+    sb.auth.getSession().then(({ data, error }) => {
       setSession(data.session);
+      setSignedOut(!data.session && !error);
       setLoading(false);
     });
 
-    const { data: sub } = sb.auth.onAuthStateChange((_event, next) => {
+    const { data: sub } = sb.auth.onAuthStateChange((event, next) => {
       setSession(next);
+      if (event === 'SIGNED_OUT') setSignedOut(true);
+      else if (next) setSignedOut(false);
     });
     return () => sub.subscription.unsubscribe();
   }, []);
@@ -39,6 +44,7 @@ export function useSession() {
       session: null,
       loading: false,
       signedIn: demoEmail !== null,
+      signedOut: demoEmail === null,
       email: demoEmail,
     };
   }
@@ -46,6 +52,7 @@ export function useSession() {
     session,
     loading,
     signedIn: session !== null,
+    signedOut,
     email: session?.user.email ?? null,
   };
 }

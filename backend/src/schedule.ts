@@ -53,7 +53,9 @@ export function upcomingReminders<T extends Billable & { notifyDays: number | nu
     .flatMap((item) => {
       const days = item.notifyDays;
       if (days === null) return [];
-      return billingDatesBetween(item.anchor, item.cycle, today, addDays(today, 370), item.startedOn)
+      // 연 결제도 perItem회차가 들어오도록 넉넉히 찾는다.
+      const until = addDays(today, 366 * (perItem + 1));
+      return billingDatesBetween(item.anchor, item.cycle, today, until, item.startedOn)
         .map((billingOn) => ({ item, billingOn, remindOn: addDays(billingOn, -days) }))
         .filter((r) => r.billingOn >= item.startedOn && r.remindOn >= today)
         .slice(0, perItem);

@@ -26,6 +26,7 @@ import {
 import { describeError } from '@/lib/errors';
 import { registerPayment } from '@/lib/data';
 import { CATEGORY_LABEL, CYCLE_LABEL } from '@/lib/format';
+import { logReminderError, refreshPaymentReminders } from '@/lib/notifications';
 
 type Review = {
   mode: 'parsed' | 'manual';
@@ -162,6 +163,8 @@ export default function AddPaymentScreen() {
       setReview(null);
       setText('');
       setInputNotice({ tone: result.duplicate ? 'info' : 'success', text: message });
+      // 구독 탭을 다시 열지 않아도 새 구독의 알림이 예약되게 한다.
+      refreshPaymentReminders().catch(logReminderError);
     } catch (e) {
       setReview((r) => (r ? { ...r, formError: describeError(e) } : r));
     } finally {

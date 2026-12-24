@@ -1,5 +1,5 @@
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
-import React from 'react';
+import React, { useEffect } from 'react';
 import { ActivityIndicator, StyleSheet, useColorScheme, View } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
@@ -8,11 +8,17 @@ import { LoginScreen } from '@/components/login-screen';
 import { SetupNotice } from '@/components/setup-notice';
 import { useSession } from '@/hooks/use-session';
 import { isDemoMode } from '@/lib/config';
+import { logReminderError, syncPaymentReminders } from '@/lib/notifications';
 import { isSupabaseConfigured } from '@/lib/supabase';
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
-  const { loading, signedIn } = useSession();
+  const { loading, signedIn, signedOut } = useSession();
+
+  // 로그아웃 버튼뿐 아니라 세션 만료나 다른 기기의 로그아웃에도, 이전 사용자의 결제 알림을 지운다.
+  useEffect(() => {
+    if (signedOut) syncPaymentReminders([]).catch(logReminderError);
+  }, [signedOut]);
 
   let content: React.ReactNode;
   if (isDemoMode) {

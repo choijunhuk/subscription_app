@@ -16,7 +16,7 @@ import { fetchPayments, fetchSubscriptions, saveCandidate, updateSubscription } 
 import { describeError } from '@/lib/errors';
 import { formatDayKo, formatDaysLeft, formatMoney } from '@/lib/format';
 import { activeSubscriptionViews, monthlyKrwEstimate, pendingCandidates, type SubView } from '@/lib/insights';
-import { syncPaymentReminders } from '@/lib/notifications';
+import { logReminderError, syncPaymentReminders } from '@/lib/notifications';
 
 const NOTIFY_OPTIONS = [
   { value: 'off', label: '끄기' },
@@ -69,7 +69,7 @@ export default function SubscriptionsScreen() {
   // 구독이 바뀌거나 알림을 허용하면 다시 예약한다. 예약이 실패해도 화면은 그대로 쓸 수 있다.
   // 목록을 한 번도 못 읽었으면(오프라인 등) 기존 예약을 지우지 않도록 건너뛴다.
   useEffect(() => {
-    if (permission === 'granted' && loaded) syncPaymentReminders(views).catch(() => undefined);
+    if (permission === 'granted' && loaded) syncPaymentReminders(views).catch(logReminderError);
   }, [permission, views, loaded]);
 
   async function run(id: string, action: () => Promise<void>) {

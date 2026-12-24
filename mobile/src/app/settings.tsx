@@ -12,11 +12,7 @@ import { isDemoMode } from '@/lib/config';
 import { describeError } from '@/lib/errors';
 import { fetchSubscriptions, signOutUser } from '@/lib/data';
 import { activeSubscriptionViews } from '@/lib/insights';
-import {
-  type PermissionState,
-  sendTestReminder,
-  syncPaymentReminders,
-} from '@/lib/notifications';
+import { type PermissionState, refreshPaymentReminders, sendTestReminder } from '@/lib/notifications';
 
 const PERMISSION_TEXT: Record<PermissionState, string> = {
   granted: '결제 전날처럼 구독마다 정한 날 오전 9시에 알려드려요. 시점은 구독 탭에서 서비스를 눌러 바꿀 수 있어요.',
@@ -40,7 +36,7 @@ export default function SettingsScreen() {
         return;
       }
       await request();
-      await syncPaymentReminders(activeSubscriptionViews(await fetchSubscriptions()));
+      await refreshPaymentReminders();
     } catch (e) {
       setMessage({ tone: 'error', text: describeError(e) });
     } finally {
@@ -67,9 +63,8 @@ export default function SettingsScreen() {
     setBusy(true);
     setMessage(null);
     try {
+      // 예약된 알림은 app/_layout.tsx가 로그아웃을 감지해 지운다.
       await signOutUser();
-      // 로그아웃한 사람의 결제 알림이 이 기기에 남지 않게 한다.
-      await syncPaymentReminders([]).catch(() => undefined);
     } catch (e) {
       setMessage({ tone: 'error', text: describeError(e) });
       setBusy(false);

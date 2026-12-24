@@ -3,9 +3,10 @@ import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
 
-import { localToday, upcomingReminders } from '@/lib/backend';
+import { addDays, localToday, upcomingReminders } from '@/lib/backend';
+import { fetchSubscriptions } from '@/lib/data';
 import { formatDayKo, formatMoney } from '@/lib/format';
-import type { SubView } from '@/lib/insights';
+import { activeSubscriptionViews, type SubView } from '@/lib/insights';
 
 /** 알림 시각: 알림 날짜의 아침 9시. */
 const REMIND_HOUR = 9;
@@ -25,23 +26,31 @@ export type PermissionState = 'granted' | 'denied' | 'undetermined' | 'unsupport
 /** Android 13부터는 채널이 하나라도 있어야 권한 창이 뜬다. 그래서 권한을 묻기 전에 만든다. */
 async function ensureChannel(): Promise<void> {
   if (Platform.OS !== 'android') return;
-  await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
-    name: '결제일 알림',
-    importance: AndroidImportance.DEFAULT,
-  });
+  try {
+    await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
+      name: '결제일 알림',
+      importance: AndroidImportance.DEFAULT,
+    });
+  } catch (e) {
+    // Android용 Expo Go에서는 채널 함수가 실패한다(expo/expo#53907). 이때는 기본 채널로 알림이 온다.
+    console.warn('알림 채널을 만들지 못했습니다.', e);
+  }
+}
+
+/** Android 13부터는 한 번도 묻지 않은 상태도 'denied'로 온다. 다시 물을 수 있으면 아직 안 물은 것으로 본다. */
+function toPermissionState({ status, granted, canAskAgain }: Notifications.NotificationPermissionsStatus): PermissionState {
+  return status === 'denied' && !granted && canAskAgain ? 'undetermined' : status;
 }
 
 export async function getReminderPermission(): Promise<PermissionState> {
   if (Platform.OS === 'web') return 'unsupported';
-  const { status } = await Notifications.getPermissionsAsync();
-  return status;
+  return toPermissionState(await Notifications.getPermissionsAsync());
 }
 
 export async function requestReminderPermission(): Promise<PermissionState> {
   if (Platform.OS === 'web') return 'unsupported';
   await ensureChannel();
-  const { status } = await Notifications.requestPermissionsAsync();
-  return status;
+  return toPermissionState(await Notifications.requestPermissionsAsync());
 }
 
 function reminderContent(view: SubView, billingOn: string, daysBefore: number) {
@@ -57,11 +66,11 @@ async function reschedule(views: SubView[]): Promise<void> {
   if ((await getReminderPermission()) !== 'granted') return;
   await ensureChannel();
 
-  const now = Date.now();
-  for (const { item, billingOn, remindOn } of upcomingReminders(views, localToday())) {
+  // 오늘 알림 시각이 지났으면 내일 것부터 예약한다.
+  const from = new Date().getHours() >= REMIND_HOUR ? addDays(localToday(), 1) : localToday();
+  for (const { item, billingOn, remindOn } of upcomingReminders(views, from)) {
     const [y, m, d] = remindOn.split('-').map(Number);
     const when = new Date(y, m - 1, d, REMIND_HOUR, 0, 0);
-    if (when.getTime() <= now) continue;
     await Notifications.scheduleNotificationAsync({
       identifier: `${item.id}:${billingOn}`,
       content: reminderContent(item, billingOn, item.notifyDays ?? 0),
@@ -78,6 +87,16 @@ export function syncPaymentReminders(views: SubView[]): Promise<void> {
   if (Platform.OS === 'web') return Promise.resolve();
   queue = queue.catch(() => undefined).then(() => reschedule(views));
   return queue;
+}
+
+/** 저장된 구독을 다시 읽어 알림을 예약한다. */
+export async function refreshPaymentReminders(): Promise<void> {
+  await syncPaymentReminders(activeSubscriptionViews(await fetchSubscriptions()));
+}
+
+/** 예약 실패는 화면을 막지 않되 기록은 남긴다. */
+export function logReminderError(e: unknown): void {
+  console.warn('결제 알림을 예약하지 못했습니다.', e);
 }
 
 /** 실제 알림이 어떻게 보이는지 3초 뒤에 한 번 보낸다. */
