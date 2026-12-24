@@ -29,15 +29,23 @@
 git clone https://github.com/choijunhuk/subscription_app.git
 cd subscription_app/mobile
 npm install
-echo "EXPO_PUBLIC_DEMO=1" > .env.local
-npx expo start
+npm run test-app start
 ```
 
-로그인 화면이 나오면 이메일 `you@example.com`, 비밀번호 `123456`을 넣습니다. 데모에서 바꾼 내용은 앱을 닫으면 사라집니다.
+로그인 화면이 나오면 간편 로그인 버튼을 누르거나, 이메일 `you@example.com`과 비밀번호 `123456`을 넣습니다. 바꾼 내용은 앱을 닫으면 사라집니다.
 
-실제 계정으로 쓰려면 `mobile/.env.example`을 `.env.local`로 복사해 Supabase 주소와 anon key를 넣습니다. 서버를 준비하는 방법은 [backend/README.md](backend/README.md)에 있습니다.
+### 테스트 버전과 본 버전
 
-공유 메뉴로 받기는 Expo Go에서 되지 않습니다. `npx expo run:android`로 만든 앱에서 쓸 수 있습니다. iPhone용 설정도 들어 있지만 아직 기기에서 확인하지 않았습니다.
+| | 테스트 버전 | 본 버전 |
+|---|---|---|
+| 켜기 | `npm run test-app start` | `npm start` |
+| 데이터 | 앱에 든 샘플 | Supabase 서버 |
+| 로그인 | 샘플 계정 | 이메일, 카카오·Google·네이버 |
+| 앱 이름 | 구독 관리 테스트 | 구독 관리 |
+
+두 앱은 ID가 달라 한 기기에 같이 설치할 수 있습니다. 본 버전은 `mobile/.env.example`을 `.env.local`로 복사해 Supabase 주소와 anon key를 넣은 뒤 켭니다. 서버와 간편 로그인을 준비하는 방법은 [backend/README.md](backend/README.md)에 있습니다.
+
+공유 메뉴로 받기는 Expo Go에서 되지 않습니다. `npx expo run:android`(테스트 버전은 `npm run test-app run:android`)로 만든 앱에서 쓸 수 있습니다. iPhone용 설정도 들어 있지만 아직 기기에서 확인하지 않았습니다.
 
 ## 구조
 
