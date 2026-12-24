@@ -3,7 +3,7 @@ import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
 
-import { addDays, localToday, upcomingReminders } from '@/lib/backend';
+import { localToday, myShare, upcomingReminders } from '@/lib/backend';
 import { fetchSubscriptions } from '@/lib/data';
 import { formatDayKo, formatMoney } from '@/lib/format';
 import { activeSubscriptionViews, type SubView } from '@/lib/insights';
@@ -55,9 +55,10 @@ export async function requestReminderPermission(): Promise<PermissionState> {
 
 function reminderContent(view: SubView, billingOn: string, daysBefore: number) {
   const when = daysBefore === 0 ? '오늘' : daysBefore === 1 ? '내일' : `${daysBefore}일 뒤 (${formatDayKo(billingOn)})`;
+  const share = view.splitCount > 1 ? ` 내 몫은 ${formatMoney(myShare(view), view.currency)}이에요.` : '';
   return {
     title: `${view.name} 결제 예정`,
-    body: `${when} ${formatMoney(view.amount, view.currency)} 결제돼요.`,
+    body: `${when} ${formatMoney(view.amount, view.currency)} 결제돼요.${share}`,
   };
 }
 
@@ -66,9 +67,8 @@ async function reschedule(views: SubView[]): Promise<void> {
   if ((await getReminderPermission()) !== 'granted') return;
   await ensureChannel();
 
-  // 오늘 알림 시각이 지났으면 내일 것부터 예약한다.
-  const from = new Date().getHours() >= REMIND_HOUR ? addDays(localToday(), 1) : localToday();
-  for (const { item, billingOn, remindOn } of upcomingReminders(views, from)) {
+  const skipToday = new Date().getHours() >= REMIND_HOUR;
+  for (const { item, billingOn, remindOn } of upcomingReminders(views, localToday(), { skipToday })) {
     const [y, m, d] = remindOn.split('-').map(Number);
     const when = new Date(y, m - 1, d, REMIND_HOUR, 0, 0);
     await Notifications.scheduleNotificationAsync({

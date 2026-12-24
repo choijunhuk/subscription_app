@@ -17,6 +17,11 @@ export {
   findService,
   paymentCalendar,
   upcomingReminders,
+  findOverlaps,
+  monthlyTotals,
+  myShare,
+  priceIncrease,
+  yearlyCost,
   SERVICES,
 } from '../../../backend/src';
 
@@ -34,6 +39,8 @@ export type {
   Totals,
   SubscriptionRow,
   ReportPaymentRow,
+  Overlap,
+  PriceIncrease,
 } from '../../../backend/src';
 
 export type { Database } from '../../../backend/src/database.types';

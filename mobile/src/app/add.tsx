@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, Switch, TextInput, View, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { DateField } from '@/components/date-field';
 import { ServiceLogo } from '@/components/service-logo';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -25,7 +26,7 @@ import {
 } from '@/lib/draft';
 import { describeError } from '@/lib/errors';
 import { registerPayment } from '@/lib/data';
-import { CATEGORY_LABEL, CYCLE_LABEL } from '@/lib/format';
+import { CATEGORY_OPTIONS, CYCLE_OPTIONS } from '@/lib/format';
 import { logReminderError, refreshPaymentReminders } from '@/lib/notifications';
 
 type Review = {
@@ -40,16 +41,6 @@ type Review = {
 
 // 결제 대행(Apple, Google Play)은 실제 서비스가 아니므로 고르는 목록에서 뺀다.
 const PICKABLE_SERVICES = SERVICES.filter((s) => !s.aggregator);
-
-const CATEGORY_OPTIONS = (Object.keys(CATEGORY_LABEL) as (keyof typeof CATEGORY_LABEL)[]).map((value) => ({
-  value,
-  label: CATEGORY_LABEL[value],
-}));
-
-const CYCLE_OPTIONS = (Object.keys(CYCLE_LABEL) as (keyof typeof CYCLE_LABEL)[]).map((value) => ({
-  value,
-  label: CYCLE_LABEL[value],
-}));
 
 export default function AddPaymentScreen() {
   const theme = useTheme();
@@ -286,12 +277,11 @@ export default function AddPaymentScreen() {
                   />
                 </View>
               </View>
-              <Field
-                label="결제일 (YYYY-MM-DD)"
+              <DateField
+                label="결제일"
                 value={review.draft.paidOn}
-                onChangeText={(v) => updateDraft({ paidOn: v })}
-                placeholder="2026-12-18"
-                style={review.warnings.includes('multiple_dates') ? { borderColor: theme.due, borderWidth: 2 } : undefined}
+                onChange={(v) => updateDraft({ paidOn: v })}
+                highlighted={review.warnings.includes('multiple_dates')}
               />
               <Field
                 label="카드 끝 4자리 (선택)"

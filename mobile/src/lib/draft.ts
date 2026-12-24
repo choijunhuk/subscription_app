@@ -59,16 +59,27 @@ export function draftFromPartial(partial: Partial<ParsedPayment>): Draft {
 
 export type BuildResult = { ok: true; payment: ParsedPayment } | { ok: false; error: string };
 
-export function buildPayment(draft: Draft): BuildResult {
-  const name = draft.name.trim();
+/** 서비스명과 금액 검사. 추가 화면과 수정 화면이 함께 쓴다. */
+export function checkNameAndAmount(
+  nameText: string,
+  amountText: string,
+): { ok: true; name: string; amount: number } | { ok: false; error: string } {
+  const name = nameText.trim();
   if (!name) return { ok: false, error: '서비스명을 입력해 주세요.' };
   if (name.length > 80) return { ok: false, error: '서비스명은 80자 이하로 입력해 주세요.' };
   if (/\d{8,}/.test(name)) return { ok: false, error: '서비스명에 긴 숫자를 넣을 수 없습니다.' };
 
-  const amount = Number(draft.amount.replace(/,/g, '').trim());
+  const amount = Number(amountText.replace(/,/g, '').trim());
   if (!Number.isFinite(amount) || amount <= 0) {
     return { ok: false, error: '금액은 0보다 큰 숫자로 입력해 주세요.' };
   }
+  return { ok: true, name, amount };
+}
+
+export function buildPayment(draft: Draft): BuildResult {
+  const basics = checkNameAndAmount(draft.name, draft.amount);
+  if (!basics.ok) return basics;
+  const { name, amount } = basics;
 
   const currency = draft.currency.trim().toUpperCase();
   if (!/^[A-Z]{3}$/.test(currency)) {

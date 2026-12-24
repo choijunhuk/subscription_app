@@ -16,6 +16,8 @@ export interface SubscriptionRow {
   anchor_date: DateString;
   started_on: DateString;
   status: 'active' | 'excluded' | 'cancelled';
+  /** 함께 내는 사람 수. 2 이상이면 내 몫만 센다. */
+  split_count?: number;
 }
 
 export interface ReportPaymentRow {
@@ -78,10 +80,11 @@ export function buildReport(
       if (sub.status === 'excluded') continue;
       const base = { month, subscription_id: sub.id, name: sub.name, category: sub.category };
 
+      const share = sub.split_count ?? 1;
       const paid: Totals = {};
       for (const payment of payments) {
         if (payment.subscription_id === sub.id && payment.paid_on >= first && payment.paid_on <= last) {
-          addTo(paid, payment.currency, payment.amount);
+          addTo(paid, payment.currency, payment.amount / share);
         }
       }
       if (Object.keys(paid).length > 0) {
@@ -92,7 +95,7 @@ export function buildReport(
       const from = sub.started_on > first ? sub.started_on : first;
       const to = today < last ? today : last;
       const times = billingDatesBetween(sub.anchor_date, sub.billing_cycle, from, to, sub.started_on).length;
-      if (times > 0) entries.push({ ...base, currency: sub.currency, amount: sub.amount * times, estimated: true });
+      if (times > 0) entries.push({ ...base, currency: sub.currency, amount: (sub.amount * times) / share, estimated: true });
     }
   }
 

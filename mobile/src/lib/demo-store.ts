@@ -1,4 +1,5 @@
 // 데모 모드용 메모리 저장소. Supabase의 register_payment, save_subscription과 같은 규칙으로 동작한다.
+import type { SubscriptionPatch } from '@/lib/data';
 import {
   addDays,
   addMonths,
@@ -21,6 +22,8 @@ interface SampleSpec {
   category: string;
   amount: number;
   currency: string;
+  /** 지난달까지의 금액. 가격 인상을 보여 주는 예시에만 쓴다. */
+  amountBefore?: number;
   /** 다음 결제까지 남은 일수 */
   nextIn: number;
   /** 몇 달 전부터 구독했는지 */
@@ -33,7 +36,7 @@ interface SampleSpec {
 }
 
 const SAMPLE: SampleSpec[] = [
-  { id: 'netflix', name: '넷플릭스', category: 'ott', amount: 17000, currency: 'KRW', nextIn: 3, startedBack: 8, cardLast4: '1234', notifyDays: 1, merchantKey: 'netflix', serviceKey: 'netflix', merchant: 'NETFLIX.COM' },
+  { id: 'netflix', name: '넷플릭스', category: 'ott', amount: 17000, amountBefore: 13500, currency: 'KRW', nextIn: 3, startedBack: 8, cardLast4: '1234', notifyDays: 1, merchantKey: 'netflix', serviceKey: 'netflix', merchant: 'NETFLIX.COM' },
   { id: 'spotify', name: 'Spotify Premium', category: 'music', amount: 10900, currency: 'KRW', nextIn: 12, startedBack: 6, cardLast4: '1234', notifyDays: 3, merchantKey: 'spotify', serviceKey: null, merchant: 'SPOTIFY' },
   { id: 'claude', name: 'Claude Pro', category: 'ai', amount: 27, currency: 'USD', nextIn: 20, startedBack: 5, cardLast4: '5678', notifyDays: 1, merchantKey: 'claude.ai', serviceKey: null, merchant: 'CLAUDE.AI' },
   { id: 'icloud', name: 'iCloud+ 50GB', category: 'cloud', amount: 1100, currency: 'KRW', nextIn: 6, startedBack: 4, cardLast4: null, notifyDays: null, merchantKey: 'apple:1100', serviceKey: null, merchant: 'APPLE.COM/BILL' },
@@ -63,6 +66,7 @@ function seed(): { subs: SubRow[]; pays: PayRow[] } {
       card_last4: s.cardLast4,
       status: 'active',
       notify_days_before: s.notifyDays,
+      split_count: 1,
       created_at: now(),
     });
     for (let k = 0; k <= s.startedBack; k++) {
@@ -74,7 +78,7 @@ function seed(): { subs: SubRow[]; pays: PayRow[] } {
         subscription_id: `sub-${s.id}`,
         merchant_key: s.merchantKey,
         merchant: s.merchant,
-        amount: s.amount,
+        amount: k > 0 ? (s.amountBefore ?? s.amount) : s.amount,
         currency: s.currency,
         paid_on: paidOn,
         card_last4: s.cardLast4,
@@ -118,7 +122,7 @@ export const demoStore = {
     return state.pays.map((p) => ({ ...p }));
   },
 
-  async updateSubscription(id: string, patch: { notify_days_before?: number | null; status?: 'active' | 'cancelled' }) {
+  async updateSubscription(id: string, patch: SubscriptionPatch) {
     state.subs = state.subs.map((s) => (s.id === id ? { ...s, ...patch } : s));
   },
 
@@ -136,6 +140,7 @@ export const demoStore = {
     const active = state.subs.find(
       (s) => s.merchant_key === payment.merchantKey && s.status === 'active' && s.currency === payment.currency,
     );
+    const inactive = state.subs.find((s) => s.merchant_key === payment.merchantKey && s.status !== 'active');
     if (active) {
       subId = active.id;
       if (payment.paidOn >= active.anchor_date) {
@@ -143,6 +148,14 @@ export const demoStore = {
           s.id === active.id ? { ...s, anchor_date: payment.paidOn, amount: payment.amount } : s,
         );
       }
+    } else if (subscribe && inactive) {
+      // 해지하거나 제외했던 서비스를 다시 등록하면 이름과 설정은 두고 되살린다.
+      subId = inactive.id;
+      state.subs = state.subs.map((s) =>
+        s.id === inactive.id
+          ? { ...s, status: 'active', amount: payment.amount, currency: payment.currency, anchor_date: payment.paidOn }
+          : s,
+      );
     } else if (subscribe && !state.subs.some((s) => s.merchant_key === payment.merchantKey)) {
       subId = nextId('sub');
       state.subs = [
@@ -162,6 +175,7 @@ export const demoStore = {
           card_last4: payment.cardLast4,
           status: 'active',
           notify_days_before: 1,
+          split_count: 1,
           created_at: now(),
         },
       ];
@@ -208,7 +222,7 @@ export const demoStore = {
       subId = nextId('sub');
       state.subs = [
         ...state.subs,
-        { id: subId, user_id: USER, merchant_key: candidate.merchant_key, card_last4: null, notify_days_before: 1, created_at: now(), ...fields },
+        { id: subId, user_id: USER, merchant_key: candidate.merchant_key, card_last4: null, notify_days_before: 1, split_count: 1, created_at: now(), ...fields },
       ];
     }
     if (status === 'active') {

@@ -71,7 +71,7 @@ function billingBase(anchor: DateString, cycle: BillingCycle, startedOn?: DateSt
 }
 
 /**
- * 오늘 또는 그 이후의 첫 결제일.
+ * 오늘 또는 그 이후의 첫 결제일. 기준일(최근 결제일)이 오늘이면 이미 결제한 것이므로 다음 회차를 준다.
  * startedOn(첫 결제일)을 넘기면 말일 결제 구독의 날짜를 바로잡는다.
  * 항상 기준일(anchor)에서 직접 계산한다. 직전 결제일에 한 달씩 더하면
  * 1/31 → 2/28 → 3/28 처럼 날짜가 밀리기 때문이다.
@@ -82,12 +82,13 @@ export function nextBillingDate(
   today: DateString,
   startedOn?: DateString,
 ): DateString {
-  if (anchor >= today) return anchor;
+  if (anchor > today) return anchor;
+  const paid = anchor;
   anchor = billingBase(anchor, cycle, startedOn);
   const step = cycle === 'yearly' ? 12 : 1;
   const k = Math.floor((monthIndex(today) - monthIndex(anchor)) / step);
   const candidate = addMonths(anchor, k * step);
-  return candidate >= today ? candidate : addMonths(anchor, (k + 1) * step);
+  return candidate >= today && candidate > paid ? candidate : addMonths(anchor, (k + 1) * step);
 }
 
 /** 결제일까지 남은 일수. 오늘이 결제일이면 0. */

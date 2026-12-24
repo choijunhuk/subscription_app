@@ -28,11 +28,14 @@ export async function fetchPayments(): Promise<PaymentRowT[]> {
   return data ?? [];
 }
 
-/** 알림 기간 변경, 해지 등 구독 한 칸 수정. */
-export async function updateSubscription(
-  id: string,
-  patch: { notify_days_before?: number | null; status?: 'active' | 'cancelled' },
-): Promise<void> {
+/** 사용자가 고칠 수 있는 구독 값. */
+export type SubscriptionPatch = Pick<
+  Database['public']['Tables']['subscriptions']['Update'],
+  'name' | 'amount' | 'category' | 'billing_cycle' | 'anchor_date' | 'started_on' | 'notify_days_before' | 'split_count'
+> & { status?: 'active' | 'cancelled' };
+
+/** 알림 기간 변경, 내용 수정, 해지와 되돌리기. */
+export async function updateSubscription(id: string, patch: SubscriptionPatch): Promise<void> {
   if (isDemoMode) return demoStore.updateSubscription(id, patch);
   const { error } = await getSupabase().from('subscriptions').update(patch).eq('id', id);
   if (error) throw error;

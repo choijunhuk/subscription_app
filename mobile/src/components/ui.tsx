@@ -6,7 +6,7 @@ import {
   TextInput,
   type TextInputProps,
   View,
-  type ViewStyle,
+  type ViewProps,
 } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -97,9 +97,9 @@ export function Notice({ tone = 'info', children }: { tone?: keyof typeof TONE_C
 }
 
 /** 화면 아래쪽을 채우는 흰 면. 목록과 설정 항목을 올려놓는다. */
-export function Sheet({ children, style }: { children: ReactNode; style?: ViewStyle }) {
+export function Sheet({ style, ...props }: ViewProps) {
   const theme = useTheme();
-  return <View style={[styles.sheet, { backgroundColor: theme.backgroundElement }, style]}>{children}</View>;
+  return <View {...props} style={[styles.sheet, { backgroundColor: theme.backgroundElement }, style]} />;
 }
 
 export function Choice<T extends string>({

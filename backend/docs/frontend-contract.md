@@ -76,7 +76,7 @@ const today = localToday();
 const rows = subscriptions.map((sub) => ({
   ...sub,
   nextBillingOn: nextBillingDate(sub.anchor_date, sub.billing_cycle, today, sub.started_on),
-  dDay: dDay(sub.anchor_date, sub.billing_cycle, today, sub.started_on), // 오늘이 결제일이면 0
+  dDay: dDay(sub.anchor_date, sub.billing_cycle, today, sub.started_on), // 오늘이 결제일이면 0, 오늘 이미 결제했으면 다음 회차
 }));
 rows.sort((a, b) => a.dDay - b.dDay);
 ```
@@ -89,6 +89,21 @@ rows.sort((a, b) => a.dDay - b.dDay);
 await supabase.from('subscriptions').update({ name: 'iCloud+ 50GB' }).eq('id', id);
 await supabase.from('subscriptions').update({ status: 'cancelled' }).eq('id', id); // 해지: 기록은 남는다
 await supabase.from('subscriptions').delete().eq('id', id); // 삭제: 결제 기록은 남고 연결만 끊긴다
+```
+
+### 나눠 내기와 절약 안내
+
+`split_count`(기본 1, 1~20)는 함께 내는 사람 수다. `amount`에는 전체 금액을 저장하고, 화면에는 내 몫을 보여 준다. 리포트도 내 몫으로 계산하며, 사람 수를 바꾸면 지난 결제에도 같은 비율이 적용된다.
+
+```ts
+await supabase.from('subscriptions').update({ split_count: 4 }).eq('id', id);
+
+const items = subscriptions.map((sub) => ({ ...sub, cycle: sub.billing_cycle, splitCount: sub.split_count }));
+myShare(items[0]);      // 한 번 결제할 때 내 몫
+yearlyCost(items[0]);   // 해지하면 1년에 아끼는 금액
+monthlyTotals(items);   // 한 달 기준 통화별 합계. { KRW: 43900, USD: 27 }
+findOverlaps(items);    // 같은 카테고리를 2개 이상 구독하는 경우. '기타'는 뺀다
+priceIncrease(payments, id); // 직전 결제보다 5% 이상 올랐으면 { from, to, currency, paidOn }, 아니면 null
 ```
 
 ## 4. 결제일 알림
@@ -109,7 +124,7 @@ const reminders = upcomingReminders(
 // [{ item, remindOn, billingOn }, ...] 가까운 순서. 구독마다 3회차, 전체 60개까지.
 ```
 
-여러 회차를 예약하므로 앱을 한동안 열지 않아도 알림이 이어진다. iOS는 앱마다 예약 알림을 64개까지만 보관한다.
+오늘 보낼 시각이 이미 지났으면 세 번째 인자로 `{ skipToday: true }`를 넘긴다. 여러 회차를 예약하므로 앱을 한동안 열지 않아도 알림이 이어진다. iOS는 앱마다 예약 알림을 64개까지만 보관한다.
 Android 13부터는 알림 채널을 먼저 만들어야 권한 창이 뜬다 (`mobile/src/lib/notifications.ts`).
 
 같은 형식의 값을 `paymentCalendar(items, today)`에 넘기면 이번 주부터 5주 동안의 결제일 달력을 얻는다.

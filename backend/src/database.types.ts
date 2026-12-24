@@ -98,6 +98,7 @@ export type Database = {
           name: string
           notify_days_before: number | null
           service_key: string | null
+          split_count: number
           started_on: string
           status: string
           user_id: string
@@ -115,6 +116,7 @@ export type Database = {
           name: string
           notify_days_before?: number | null
           service_key?: string | null
+          split_count?: number
           started_on: string
           status?: string
           user_id?: string
@@ -132,6 +134,7 @@ export type Database = {
           name?: string
           notify_days_before?: number | null
           service_key?: string | null
+          split_count?: number
           started_on?: string
           status?: string
           user_id?: string

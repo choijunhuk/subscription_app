@@ -43,7 +43,7 @@ describe('upcomingReminders', () => {
 
   it('알림을 끈 구독과 이미 지난 알림은 빼고, 당일 알림은 넣는다', () => {
     const list = upcomingReminders(
-      [sub('off', '2026-12-25', { notifyDays: null }), sub('late', '2026-12-25', { notifyDays: 7 }), sub('today', '2026-12-24', { notifyDays: 0 })],
+      [sub('off', '2026-12-25', { notifyDays: null }), sub('late', '2026-12-25', { notifyDays: 7 }), sub('today', '2026-11-24', { notifyDays: 0 })],
       '2026-12-24',
       { perItem: 1 },
     );

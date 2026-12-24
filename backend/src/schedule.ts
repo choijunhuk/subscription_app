@@ -43,11 +43,12 @@ export interface Reminder<T> {
  * 앞으로 예약할 결제 알림을 가까운 순서로 돌려준다.
  * 앱을 한동안 열지 않아도 알림이 이어지도록 구독마다 여러 회차를 만든다.
  * iOS는 앱마다 예약 알림을 64개까지만 보관하므로 limit으로 자른다.
+ * skipToday는 오늘의 알림 시각이 이미 지났을 때 쓴다.
  */
 export function upcomingReminders<T extends Billable & { notifyDays: number | null }>(
   items: T[],
   today: DateString,
-  { perItem = 3, limit = 60 }: { perItem?: number; limit?: number } = {},
+  { perItem = 3, limit = 60, skipToday = false }: { perItem?: number; limit?: number; skipToday?: boolean } = {},
 ): Reminder<T>[] {
   return items
     .flatMap((item) => {
@@ -57,7 +58,9 @@ export function upcomingReminders<T extends Billable & { notifyDays: number | nu
       const until = addDays(today, 366 * (perItem + 1));
       return billingDatesBetween(item.anchor, item.cycle, today, until, item.startedOn)
         .map((billingOn) => ({ item, billingOn, remindOn: addDays(billingOn, -days) }))
-        .filter((r) => r.billingOn >= item.startedOn && r.remindOn >= today)
+        // 최근 결제일이 오늘이면 그 회차는 이미 결제했다.
+        .filter((r) => r.billingOn >= item.startedOn && (r.billingOn > item.anchor || item.anchor > today))
+        .filter((r) => (skipToday ? r.remindOn > today : r.remindOn >= today))
         .slice(0, perItem);
     })
     .sort((a, b) => (a.remindOn < b.remindOn ? -1 : a.remindOn > b.remindOn ? 1 : 0))
