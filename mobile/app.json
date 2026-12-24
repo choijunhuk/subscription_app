@@ -8,6 +8,7 @@
     "scheme": "mobile",
     "userInterfaceStyle": "automatic",
     "android": {
+      "package": "com.subscriptionapp.mobile",
       "adaptiveIcon": {
         "backgroundColor": "#0A7250",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -31,11 +32,31 @@
             "imageWidth": 76
           }
         }
+      ],
+      [
+        "expo-sharing",
+        {
+          "ios": {
+            "enabled": true,
+            "activationRule": {
+              "supportsText": true
+            }
+          },
+          "android": {
+            "enabled": true,
+            "singleShareMimeTypes": [
+              "text/plain"
+            ]
+          }
+        }
       ]
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "ios": {
+      "bundleIdentifier": "com.subscriptionapp.mobile"
     }
   }
 }

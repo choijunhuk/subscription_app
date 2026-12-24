@@ -178,6 +178,28 @@ const report = buildReport(subscriptions, payments, { from: '2026-06', to: '2026
 `totals`는 통화별 객체다. 원화와 달러를 더하지 않는다. 차트는 `totals.KRW`로 그리고 달러 합계는 따로 표시한다.
 `estimated: true`인 달은 결제 기록 없이 구독 금액으로 추정한 값이 섞여 있다. "예상" 표시를 권한다.
 
+## 7. AI 분석
+
+```ts
+const { data, error } = await supabase.functions.invoke('analyze-subscriptions', { method: 'POST' });
+// data: { summary: string, suggestions: { title: string, detail: string }[] }  (제안은 최대 3개)
+```
+
+보낼 내용은 없다. 함수가 로그인한 사용자의 구독을 직접 읽는다. 실패하면 `error`가 `FunctionsHttpError`이고, `await error.context.json()`의 `code`로 이유를 알 수 있다.
+
+| `code` | 상태 | 뜻 |
+|---|---|---|
+| `signed_out` | 401 | 로그인하지 않았다 |
+| `empty` | 400 | 사용 중인 구독이 없다 |
+| `limit` | 429 | 24시간에 5번을 다 썼다 |
+| `busy` | 503 | Claude에 요청이 몰렸다 |
+| `not_configured` | 503 | 서버에 API 키가 없다 |
+| `failed` | 500, 502 | 그 밖의 실패 |
+
+## 공유 메뉴로 받기
+
+문자나 다른 앱에서 글을 골라 "공유"로 이 앱에 보내면 추가 화면이 열리고, 붙여넣은 문자처럼 분석한다. 저장할 때 `source`는 `'share'`다. Expo Go와 웹에서는 공유를 받을 수 없으므로 `npx expo run:android`나 `npx expo run:ios`로 만든 앱에서 확인한다.
+
 ## 오류 처리
 
 `supabase` 호출이 돌려주는 `error.code`:

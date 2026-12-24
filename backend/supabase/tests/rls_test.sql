@@ -1,7 +1,7 @@
 -- 권한(RLS)과 저장 함수 검증. 실행: npm run db:test
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(39);
+select plan(44);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'a@example.test'),
@@ -193,12 +193,20 @@ select is((select count(*) from public.subscriptions where split_count <> 1), 0:
 select lives_ok($$ update public.subscriptions set split_count = 4 $$, '나눠 내는 사람 수를 바꿀 수 있다');
 select throws_ok($$ update public.subscriptions set split_count = 0 $$, '23514', null, '나눠 내는 사람 수는 1보다 작을 수 없다');
 
+-- AI 분석은 하루에 5번까지. 기록을 지워서 제한을 피할 수 없다.
+select is((select count(*) from generate_series(1, 5) where public.claim_ai_analysis()), 5::bigint, 'AI 분석을 하루에 5번 쓸 수 있다');
+select is(public.claim_ai_analysis(), false, '여섯 번째 AI 분석은 막힌다');
+select throws_ok($$ delete from public.ai_usage $$, '42501', null, 'AI 사용 기록을 지울 수 없다');
+select throws_ok($$ update public.ai_usage set used_at = '2020-01-01' $$, '42501', null, 'AI 사용 기록을 고칠 수 없다');
+
 -- 로그인하지 않은 사용자
 set local role anon;
 select throws_ok($$ select * from public.subscriptions $$, '42501', null, '로그인하지 않으면 구독을 읽을 수 없다');
 select throws_ok(
   $$ select public.register_payment('netflix', '넷플릭스', 17000, '2026-11-25') $$,
   '42501', null, '로그인하지 않으면 저장 함수를 부를 수 없다');
+
+select throws_ok($$ select public.claim_ai_analysis() $$, '42501', null, '로그인하지 않으면 AI 분석을 쓸 수 없다');
 
 reset role;
 select * from finish();

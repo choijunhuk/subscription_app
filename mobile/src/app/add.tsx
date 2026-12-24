@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ScrollView, StyleSheet, Switch, TextInput, View, Pressable } from 'react-native';
+import { useEffect, useEffectEvent, useState } from 'react';
+import { AppState, ScrollView, StyleSheet, Switch, TextInput, View, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DateField } from '@/components/date-field';
@@ -28,9 +28,11 @@ import { describeError } from '@/lib/errors';
 import { registerPayment } from '@/lib/data';
 import { CATEGORY_OPTIONS, CYCLE_OPTIONS } from '@/lib/format';
 import { logReminderError, refreshPaymentReminders } from '@/lib/notifications';
+import { takeSharedText } from '@/lib/shared-text';
 
 type Review = {
   mode: 'parsed' | 'manual';
+  source: 'paste' | 'manual' | 'share';
   draft: Draft;
   confidence: 'high' | 'low' | null;
   warnings: ParseWarning[];
@@ -48,13 +50,33 @@ export default function AddPaymentScreen() {
   const [review, setReview] = useState<Review | null>(null);
   const [inputNotice, setInputNotice] = useState<{ tone: 'info' | 'error' | 'success'; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [shareCount, setShareCount] = useState(0);
 
-  function analyze() {
+  // 다른 앱에서 공유한 문자는 붙여넣은 것처럼 바로 읽는다. 앱이 켜져 있을 때 공유하면 다시 앞으로 올 때 받는다.
+  const openShared = useEffectEvent(() => {
+    const shared = takeSharedText();
+    if (!shared) return;
+    setShareCount((n) => n + 1);
+    setText(shared);
+    analyze(shared, 'share');
+  });
+  // 저장하는 동안 온 문자는 저장이 끝난 뒤에 받는다. 먼저 받으면 저장이 끝나면서 지워진다.
+  useEffect(() => {
+    if (saving) return;
+    openShared();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') openShared();
+    });
+    return () => subscription.remove();
+  }, [saving]);
+
+  function analyze(message: string, source: 'paste' | 'share') {
     setInputNotice(null);
-    const result = parsePayment(text, localToday());
+    setReview(null);
+    const result = parsePayment(message, localToday());
 
     if (result.ok) {
-      setReview(toReview('parsed', result.payment, result.confidence, result.warnings, result.maskedText, null));
+      setReview(toReview(source, result.payment, result.confidence, result.warnings, result.maskedText, null));
       return;
     }
 
@@ -74,6 +96,7 @@ export default function AddPaymentScreen() {
 
     setReview({
       mode: 'manual',
+      source: source === 'share' ? 'share' : 'manual',
       draft: draftFromPartial(result.partial),
       confidence: null,
       warnings: [],
@@ -88,6 +111,7 @@ export default function AddPaymentScreen() {
     setInputNotice(null);
     setReview({
       mode: 'manual',
+      source: 'manual',
       draft: service
         ? {
             ...draftFromPartial({
@@ -109,7 +133,7 @@ export default function AddPaymentScreen() {
   }
 
   function toReview(
-    mode: 'parsed' | 'manual',
+    source: 'paste' | 'share',
     payment: ParsedPayment,
     confidence: 'high' | 'low' | null,
     warnings: ParseWarning[],
@@ -117,7 +141,8 @@ export default function AddPaymentScreen() {
     notice: string | null,
   ): Review {
     return {
-      mode,
+      mode: 'parsed',
+      source,
       draft: draftFromParsed(payment),
       confidence,
       warnings,
@@ -143,7 +168,7 @@ export default function AddPaymentScreen() {
     try {
       const result = await registerPayment(built.payment, {
         subscribe: review.draft.subscribe,
-        source: review.mode === 'parsed' ? 'paste' : 'manual',
+        source: review.source,
       });
 
       let message = '결제 기록을 저장했습니다.';
@@ -171,6 +196,9 @@ export default function AddPaymentScreen() {
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.container} edges={['top']}>
         <ScrollView
+          // 입력과 확인을 오갈 때 맨 위부터 보여 준다.
+          // 공유를 새로 받으면 입력칸도 새로 만든다. 그러지 않으면 안드로이드가 다른 탭에서 돌아올 때 옛 글자를 되살린다.
+          key={`${review ? 'review' : 'input'}-${shareCount}`}
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets>
@@ -195,7 +223,7 @@ export default function AddPaymentScreen() {
 
               {inputNotice && <Notice tone={inputNotice.tone}>{inputNotice.text}</Notice>}
 
-              <Button title="문자에서 찾기" onPress={analyze} disabled={text.trim() === ''} />
+              <Button title="문자에서 찾기" onPress={() => analyze(text, 'paste')} disabled={text.trim() === ''} />
 
               <ThemedText style={styles.heading}>서비스를 골라서 추가</ThemedText>
               <View style={styles.grid}>
@@ -239,7 +267,7 @@ export default function AddPaymentScreen() {
               {review.maskedText !== '' && (
                 <View>
                   <ThemedText type="smallBold" themeColor="textSecondary">
-                    붙여넣은 문자 (저장하지 않아요)
+                    문자 내용 (저장하지 않아요)
                   </ThemedText>
                   <ThemedText type="small" style={styles.masked}>
                     {review.maskedText}

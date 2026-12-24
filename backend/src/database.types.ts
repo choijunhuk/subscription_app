@@ -34,6 +34,21 @@ export type Database = {
   }
   public: {
     Tables: {
+      ai_usage: {
+        Row: {
+          used_at: string
+          user_id: string
+        }
+        Insert: {
+          used_at?: string
+          user_id?: string
+        }
+        Update: {
+          used_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       payments: {
         Row: {
           amount: number
@@ -146,6 +161,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      claim_ai_analysis: { Args: never; Returns: boolean }
       register_payment: {
         Args: {
           p_amount: number
@@ -189,6 +205,7 @@ export type Database = {
           name: string
           notify_days_before: number | null
           service_key: string | null
+          split_count: number
           started_on: string
           status: string
           user_id: string
