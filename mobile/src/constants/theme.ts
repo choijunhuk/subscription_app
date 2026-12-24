@@ -9,18 +9,25 @@ import { Platform } from 'react-native';
 
 export const Colors = {
   light: {
-    text: '#000000',
-    background: '#ffffff',
-    backgroundElement: '#F0F0F3',
-    backgroundSelected: '#E0E1E6',
-    textSecondary: '#60646C',
+    text: '#14151A',
+    /** 화면 배경: 아주 연한 회색-보라 */
+    background: '#F4F5FA',
+    /** 카드: 흰색 (그림자로 배경과 구분) */
+    backgroundElement: '#FFFFFF',
+    backgroundSelected: '#EEF0FF',
+    textSecondary: '#6B7280',
+    /** 강조색 (버튼, 요약 카드, D-day 배지) */
+    accent: '#5B5BF6',
+    accentSoft: '#ECEDFF',
   },
   dark: {
-    text: '#ffffff',
-    background: '#000000',
-    backgroundElement: '#212225',
-    backgroundSelected: '#2E3135',
-    textSecondary: '#B0B4BA',
+    text: '#F5F6FA',
+    background: '#0C0D12',
+    backgroundElement: '#181A23',
+    backgroundSelected: '#262A3D',
+    textSecondary: '#9AA0AE',
+    accent: '#8C8CFF',
+    accentSoft: '#262A45',
   },
 } as const;
 

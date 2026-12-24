@@ -18,6 +18,7 @@ import type { PaymentRowT, SubscriptionRowT } from '@/lib/data';
 export interface SubView {
   id: string;
   name: string;
+  serviceKey: string | null;
   category: string;
   amount: number;
   currency: string;
@@ -37,6 +38,7 @@ export function activeSubscriptionViews(rows: SubscriptionRowT[], today = localT
       return {
         id: r.id,
         name: r.name,
+        serviceKey: r.service_key,
         category: r.category,
         amount: r.amount,
         currency: r.currency,

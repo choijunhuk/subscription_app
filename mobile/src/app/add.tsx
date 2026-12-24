@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { BrandTile } from '@/components/brand-tile';
 import { ACCENT, Button, Card, Choice, Field, Notice } from '@/components/ui';
 import { BottomTabInset, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -200,6 +201,23 @@ export default function AddPaymentScreen() {
                 </Notice>
               ))}
 
+              <Card>
+                <View style={styles.previewRow}>
+                  <BrandTile
+                    serviceKey={review.draft.serviceKey}
+                    name={review.draft.name}
+                    category={review.draft.category}
+                    size={52}
+                  />
+                  <View style={styles.flex}>
+                    <ThemedText type="smallBold">{review.draft.name.trim() || '서비스명을 입력해 주세요'}</ThemedText>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      {CATEGORY_LABEL[review.draft.category]} · {CYCLE_LABEL[review.draft.cycle]}
+                    </ThemedText>
+                  </View>
+                </View>
+              </Card>
+
               {review.maskedText !== '' && (
                 <Card>
                   <ThemedText type="small" themeColor="textSecondary">
@@ -321,6 +339,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   currencyCol: { width: 96 },
   highlight: { borderWidth: 1.5, borderColor: '#d98a00' },
+  previewRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',

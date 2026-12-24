@@ -23,10 +23,12 @@ export function useSession() {
     if (isDemoMode || !isSupabaseConfigured) return;
     const sb = getSupabase();
 
-    sb.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      setLoading(false);
-    });
+    // 세션 확인에 실패해도 로딩 화면에 멈추지 않도록 로그인 화면으로 넘긴다.
+    sb.auth
+      .getSession()
+      .then(({ data }) => setSession(data.session))
+      .catch(() => setSession(null))
+      .finally(() => setLoading(false));
 
     const { data: sub } = sb.auth.onAuthStateChange((_event, next) => {
       setSession(next);

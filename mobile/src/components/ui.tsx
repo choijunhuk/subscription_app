@@ -13,7 +13,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-export const ACCENT = '#3c87f7';
+export const ACCENT = '#5B5BF6';
 
 const TONE_COLOR = {
   info: ACCENT,
@@ -72,7 +72,7 @@ export function Field({ label, style, ...props }: TextInputProps & { label: stri
       <TextInput
         placeholderTextColor={theme.textSecondary}
         {...props}
-        style={[styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }, style]}
+        style={[styles.input, { color: theme.text, backgroundColor: theme.background }, style]}
       />
     </View>
   );
@@ -96,6 +96,12 @@ export function Notice({
 export function Card({ children, style }: { children: ReactNode; style?: ViewStyle }) {
   const theme = useTheme();
   return <View style={[styles.card, { backgroundColor: theme.backgroundElement }, style]}>{children}</View>;
+}
+
+/** 강조 요약 카드 (이번 달 지출 등). 강조색 배경에 흰 글씨. */
+export function HeroCard({ children }: { children: ReactNode }) {
+  const theme = useTheme();
+  return <View style={[styles.hero, { backgroundColor: theme.accent }]}>{children}</View>;
 }
 
 export function Choice<T extends string>({
@@ -155,8 +161,23 @@ const styles = StyleSheet.create({
     padding: Spacing.three,
   },
   card: {
-    borderRadius: 16,
+    borderRadius: 20,
     padding: Spacing.three,
+    shadowColor: '#1B1F3B',
+    shadowOpacity: 0.07,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
+  },
+  hero: {
+    borderRadius: 24,
+    padding: Spacing.four,
+    gap: Spacing.one,
+    shadowColor: '#5B5BF6',
+    shadowOpacity: 0.25,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 4,
   },
   choiceRow: {
     flexDirection: 'row',
