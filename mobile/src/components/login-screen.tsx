@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { ScrollView, StyleSheet, type TextInputInstance, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, Field, Notice } from '@/components/ui';
@@ -23,6 +23,7 @@ const SHOWCASE = ['netflix', 'youtube_premium', 'spotify', 'tving', 'coupang_wow
 export function LoginScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const passwordRef = useRef<TextInputInstance>(null);
   const [busy, setBusy] = useState<'in' | 'up' | Social | null>(null);
   const [message, setMessage] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
 
@@ -114,6 +115,7 @@ export function LoginScreen() {
 
           <Field
             label="이메일"
+            next={passwordRef}
             value={email}
             onChangeText={setEmail}
             autoCapitalize="none"
@@ -123,6 +125,7 @@ export function LoginScreen() {
             placeholder="you@example.com"
           />
           <Field
+            ref={passwordRef}
             label="비밀번호"
             value={password}
             onChangeText={setPassword}
