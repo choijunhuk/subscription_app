@@ -50,7 +50,7 @@ export function AiAdvice() {
       <ThemedText type="small" themeColor="textSecondary">
         {isDemoMode
           ? '데모에서는 AI를 부르지 않고 예시 답을 보여 줘요.'
-          : '구독 이름, 금액, 주기, 종류, 함께 내는 사람 수만 Claude로 보내요. AI 답은 틀릴 수 있고, 하루에 다섯 번까지 쓸 수 있어요.'}
+          : '구독 이름, 금액, 통화, 주기, 종류, 함께 내는 사람 수와 계산한 1년 비용만 Claude로 보내요. AI 답은 틀릴 수 있고, 하루에 다섯 번까지 쓸 수 있어요.'}
       </ThemedText>
     </View>
   );
