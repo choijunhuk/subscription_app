@@ -1,9 +1,10 @@
-import { type ReactNode } from 'react';
+import type { ReactNode, Ref, RefObject } from 'react';
 import {
   ActivityIndicator,
   Pressable,
   StyleSheet,
   TextInput,
+  type TextInputInstance,
   type TextInputProps,
   View,
   type ViewProps,
@@ -64,7 +65,14 @@ export function Button({
   );
 }
 
-export function Field({ label, style, ...props }: TextInputProps & { label: string }) {
+type FieldProps = TextInputProps & {
+  label: string;
+  ref?: Ref<TextInputInstance>;
+  /** Enter를 누르면 옮겨 갈 다음 칸. */
+  next?: RefObject<TextInputInstance | null>;
+};
+
+export function Field({ label, style, next, ...props }: FieldProps) {
   const theme = useTheme();
   return (
     <View style={styles.field}>
@@ -74,6 +82,7 @@ export function Field({ label, style, ...props }: TextInputProps & { label: stri
       <TextInput
         accessibilityLabel={label}
         placeholderTextColor={theme.textSecondary}
+        {...(next && { returnKeyType: 'next', submitBehavior: 'submit', onSubmitEditing: () => next.current?.focus() })}
         {...props}
         style={[
           styles.input,

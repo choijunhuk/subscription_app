@@ -1,5 +1,5 @@
-import { useEffect, useEffectEvent, useState } from 'react';
-import { AppState, ScrollView, StyleSheet, Switch, TextInput, View, Pressable } from 'react-native';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { AppState, ScrollView, StyleSheet, Switch, TextInput, type TextInputInstance, View, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DateField } from '@/components/date-field';
@@ -51,6 +51,9 @@ export default function AddPaymentScreen() {
   const [inputNotice, setInputNotice] = useState<{ tone: 'info' | 'error' | 'success'; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [shareCount, setShareCount] = useState(0);
+  const amountRef = useRef<TextInputInstance>(null);
+  const currencyRef = useRef<TextInputInstance>(null);
+  const cardRef = useRef<TextInputInstance>(null);
 
   // 다른 앱에서 공유한 문자는 붙여넣은 것처럼 바로 읽는다. 앱이 켜져 있을 때 공유하면 다시 앞으로 올 때 받는다.
   const openShared = useEffectEvent(() => {
@@ -277,6 +280,7 @@ export default function AddPaymentScreen() {
 
               <Field
                 label="서비스명"
+                next={amountRef}
                 value={review.draft.name}
                 onChangeText={(v) => updateDraft({ name: v })}
                 placeholder="예) 넷플릭스, iCloud+"
@@ -286,7 +290,9 @@ export default function AddPaymentScreen() {
               <View style={styles.twoCol}>
                 <View style={styles.flex}>
                   <Field
+                    ref={amountRef}
                     label="금액"
+                    next={currencyRef}
                     value={review.draft.amount}
                     onChangeText={(v) => updateDraft({ amount: v })}
                     keyboardType="decimal-pad"
@@ -296,7 +302,9 @@ export default function AddPaymentScreen() {
                 </View>
                 <View style={styles.currencyCol}>
                   <Field
+                    ref={currencyRef}
                     label="통화"
+                    next={cardRef}
                     value={review.draft.currency}
                     onChangeText={(v) => updateDraft({ currency: v.toUpperCase() })}
                     autoCapitalize="characters"
@@ -312,6 +320,7 @@ export default function AddPaymentScreen() {
                 highlighted={review.warnings.includes('multiple_dates')}
               />
               <Field
+                ref={cardRef}
                 label="카드 끝 4자리 (선택)"
                 value={review.draft.cardLast4}
                 onChangeText={(v) => updateDraft({ cardLast4: v.replace(/\D/g, '').slice(0, 4) })}

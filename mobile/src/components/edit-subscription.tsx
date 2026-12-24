@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Modal, ScrollView, StyleSheet, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Modal, ScrollView, StyleSheet, type TextInputInstance, View } from 'react-native';
 
 import { DateField } from '@/components/date-field';
 import { ServiceLogo } from '@/components/service-logo';
@@ -29,6 +29,7 @@ export function EditSubscription({ view, onClose, onSaved }: { view: SubView; on
   const [split, setSplit] = useState(String(view.splitCount));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const amountRef = useRef<TextInputInstance>(null);
 
   const people = Number(split);
   const amountNumber = Number(amount.replace(/,/g, ''));
@@ -75,8 +76,8 @@ export function EditSubscription({ view, onClose, onSaved }: { view: SubView; on
             <ThemedText style={styles.title}>구독 수정</ThemedText>
           </View>
 
-          <Field label="서비스명" value={name} onChangeText={setName} maxLength={80} />
-          <Field label={`금액 (${view.currency})`} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
+          <Field label="서비스명" next={amountRef} value={name} onChangeText={setName} maxLength={80} />
+          <Field ref={amountRef} label={`금액 (${view.currency})`} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
           <DateField label="최근 결제일" value={paidOn} onChange={setPaidOn} />
 
           <View style={styles.field}>
