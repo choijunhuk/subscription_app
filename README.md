@@ -43,9 +43,9 @@ npm run test-app start
 | 로그인 | 샘플 계정 | 이메일, 카카오·Google·네이버 |
 | 앱 이름 | 구독 관리 테스트 | 구독 관리 |
 
-두 앱은 ID가 달라 한 기기에 같이 설치할 수 있습니다. 본 버전은 `mobile/.env.example`을 `.env.local`로 복사해 Supabase 주소와 anon key를 넣은 뒤 켭니다. 서버와 간편 로그인을 준비하는 방법은 [backend/README.md](backend/README.md)에 있습니다.
+두 앱은 ID가 달라 한 기기에 같이 설치할 수 있습니다. 한쪽을 빌드한 뒤 다른 쪽을 빌드할 때는 먼저 `npx expo prebuild --clean`(테스트 버전은 `npm run test-app -- prebuild --clean`)으로 `android`와 `ios` 폴더를 새로 만듭니다. 그러지 않으면 앞에서 쓴 ID가 그대로 남습니다. 본 버전은 `mobile/.env.example`을 `.env.local`로 복사해 Supabase 주소와 anon key를 넣은 뒤 켭니다. 서버와 간편 로그인을 준비하는 방법은 [backend/README.md](backend/README.md)에 있습니다.
 
-공유 메뉴로 받기는 Expo Go에서 되지 않습니다. `npx expo run:android`(테스트 버전은 `npm run test-app run:android`)로 만든 앱에서 쓸 수 있습니다. iPhone용 설정도 들어 있지만 아직 기기에서 확인하지 않았습니다.
+공유 메뉴로 받기는 Expo Go에서 되지 않습니다. `npx expo run:android`(테스트 버전은 `npm run test-app run:android`)로 만든 앱에서 쓸 수 있습니다. 휴대폰에서 간편 로그인을 쓸 때도 이렇게 설치합니다. iPhone용 설정도 들어 있지만 아직 기기에서 확인하지 않았습니다.
 
 ## 구조
 

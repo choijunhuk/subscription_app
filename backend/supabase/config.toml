@@ -160,8 +160,9 @@ site_url = "http://127.0.0.1:3000"
 # The public URL that Auth serves on. Defaults to the API external URL with `/auth/v1` appended.
 # external_url = ""
 # A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
-# 간편 로그인이 끝나고 돌아올 앱 주소. exp:// 는 Expo Go로 볼 때 쓴다.
-additional_redirect_urls = ["subscriptionapp://login", "exp://**/--/login"]
+# 간편 로그인이 끝나고 돌아올 앱 주소.
+# exp://** 는 넣지 않는다. 다른 사람의 Expo 주소로 로그인 정보가 넘어갈 수 있다.
+additional_redirect_urls = ["subscriptionapp://login"]
 # How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
 jwt_expiry = 3600
 # JWT issuer URL. If not set, defaults to auth.external_url.

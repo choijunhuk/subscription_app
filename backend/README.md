@@ -66,7 +66,7 @@ npm run db:types   # src/database.types.ts 다시 생성
 
 세 곳 모두 돌아올 주소(Redirect URI, Callback URL)로 `https://<프로젝트 ref>.supabase.co/auth/v1/callback`을 넣는다. 발급받은 비밀 키는 Supabase 화면에만 넣고 앱, 코드, git에 넣지 않는다.
 
-1. **Supabase**: Authentication > URL Configuration의 Redirect URLs에 `subscriptionapp://login`을 추가한다. Expo Go로 볼 때는 `exp://**/--/login`도 추가하고, 앱을 배포하기 전에 지운다.
+1. **Supabase**: Authentication > URL Configuration의 Redirect URLs에 `subscriptionapp://login`을 추가한다. `exp://**`는 추가하지 않는다. 다른 사람의 Expo 주소로 로그인 정보가 넘어갈 수 있다.
 2. **Google**: [Google Auth Platform](https://console.cloud.google.com/auth/clients)에서 Web application 클라이언트를 만든다. Client ID와 Secret을 Supabase의 Authentication > Sign In / Providers > Google에 넣는다. Google 쪽 Audience가 Testing이면 등록한 테스트 사용자만 로그인할 수 있다.
 3. **카카오**: [카카오디벨로퍼스](https://developers.kakao.com)에서 앱을 만들고 카카오 로그인과 OpenID Connect를 모두 켠다. REST API 키에 Redirect URI를 등록하고 클라이언트 시크릿을 확인한다.
 4. **네이버**: [네이버 개발자센터](https://developers.naver.com/apps/#/register)에서 사용 API로 네이버 로그인을, 환경으로 웹을 골라 등록한다. 검수를 받기 전에는 등록한 사람과 멤버로 추가한 네이버 아이디만 로그인할 수 있다.
@@ -82,6 +82,8 @@ npm run db:types   # src/database.types.ts 다시 생성
 | 이메일 없는 사용자 허용 | 켜기 | 켜기 |
 
 Supabase에 들어 있는 Kakao 항목은 쓰지 않는다. 이메일 권한을 항상 요구하는데, 그 권한은 비즈 앱만 받을 수 있다. 두 로그인은 이메일을 받지 않으므로, 같은 사람이 이메일이나 Google로 가입하면 다른 계정이 된다.
+
+간편 로그인은 `npx expo run:android`나 `npx expo run:ios`로 설치한 앱에서 쓴다. 휴대폰의 Expo Go에서는 Supabase가 앱으로 돌려보내지 않아 쓸 수 없다. 이 컴퓨터의 시뮬레이터에서는 `npx expo start --localhost`로 켜면 Expo Go에서도 된다.
 
 ## 파서에 샘플 추가
 
