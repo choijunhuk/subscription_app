@@ -150,6 +150,9 @@ const candidates = detectRecurring(payments);
 await supabase.rpc('save_subscription', toSaveSubscriptionArgs(candidate, 'active'));
 // 제외: 같은 가맹점이 다시 후보로 뜨지 않는다
 await supabase.rpc('save_subscription', toSaveSubscriptionArgs(candidate, 'excluded'));
+
+// 전에 해지한 구독이 다시 후보로 뜬 경우: 제외로 바꾸면 지난 지출이 리포트에서 빠진다. 결제만 그 구독에 연결한다
+await supabase.from('payments').update({ subscription_id: cancelledId }).in('id', candidate.payment_ids).is('subscription_id', null);
 ```
 
 확정 전에 사용자가 이름이나 카테고리를 고쳤다면 `{ ...candidate, name: '헬스장' }`처럼 바꿔서 넘긴다.

@@ -156,11 +156,11 @@ export const demoStore = {
     const inactive = state.subs.find((s) => s.merchant_key === payment.merchantKey && s.status !== 'active');
     if (active) {
       subId = active.id;
-      if (payment.paidOn >= active.anchor_date) {
-        state.subs = state.subs.map((s) =>
-          s.id === active.id ? { ...s, anchor_date: payment.paidOn, amount: payment.amount } : s,
-        );
-      }
+      state.subs = state.subs.map((s) =>
+        s.id === active.id
+          ? { ...s, ...latest(s, { ...payment, anchor_date: payment.paidOn, started_on: payment.paidOn }) }
+          : s,
+      );
     } else if (subscribe && inactive) {
       // 해지하거나 제외했던 서비스를 다시 등록하면 이름과 설정은 두고 되살린다.
       subId = inactive.id;
@@ -214,7 +214,7 @@ export const demoStore = {
     return { paymentId, subscriptionId: subId, duplicate: false };
   },
 
-  async saveCandidate(candidate: SubscriptionCandidate, status: 'active' | 'excluded' | 'cancelled', name?: string) {
+  async saveCandidate(candidate: SubscriptionCandidate, status: 'active' | 'excluded', name?: string) {
     const existing = state.subs.find((s) => s.merchant_key === candidate.merchant_key);
     const fields = {
       name: name ?? candidate.name,
@@ -238,13 +238,19 @@ export const demoStore = {
         { id: subId, user_id: USER, merchant_key: candidate.merchant_key, card_last4: null, notify_days_before: 1, split_count: 1, created_at: now(), ...fields },
       ];
     }
-    if (status !== 'excluded') {
+    if (status === 'active') {
       state.pays = state.pays.map((p) =>
         candidate.payment_ids.includes(p.id) && p.subscription_id === null && p.currency === candidate.currency
           ? { ...p, subscription_id: subId }
           : p,
       );
     }
+  },
+
+  async linkPayments(subscriptionId: string, paymentIds: string[]) {
+    state.pays = state.pays.map((p) =>
+      paymentIds.includes(p.id) && p.subscription_id === null ? { ...p, subscription_id: subscriptionId } : p,
+    );
   },
 
   async signOut() {

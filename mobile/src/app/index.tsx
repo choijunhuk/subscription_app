@@ -13,7 +13,7 @@ import { BottomTabInset, Spacing } from '@/constants/theme';
 import { useReminderPermission } from '@/hooks/use-reminder-permission';
 import { useTheme } from '@/hooks/use-theme';
 import { findOverlaps, monthlyTotals, myShare, type PriceIncrease, yearlyCost } from '@/lib/backend';
-import { fetchPayments, fetchSubscriptions, saveCandidate, type SubscriptionRowT, updateSubscription } from '@/lib/data';
+import { fetchPayments, fetchSubscriptions, linkPayments, saveCandidate, type SubscriptionRowT, updateSubscription } from '@/lib/data';
 import { describeError } from '@/lib/errors';
 import { CATEGORY_LABEL, formatDayKo, formatDaysLeft, formatMoney, formatTotals } from '@/lib/format';
 import { activeSubscriptionViews, type PendingCandidate, pendingCandidates, recentIncreases, type SubView, toKrw } from '@/lib/insights';
@@ -224,7 +224,11 @@ export default function SubscriptionsScreen() {
                       variant="secondary"
                       title="아니에요"
                       disabled={busyId !== null}
-                      onPress={() => run(c.merchant_key, () => saveCandidate(c, c.dismissAs))}
+                      onPress={() =>
+                        run(c.merchant_key, () =>
+                          c.cancelledId ? linkPayments(c.cancelledId, c.payment_ids) : saveCandidate(c, 'excluded'),
+                        )
+                      }
                     />
                   </View>
                   <View style={styles.flex}>

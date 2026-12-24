@@ -41,10 +41,10 @@ export async function updateSubscription(id: string, patch: SubscriptionPatch): 
   if (error) throw error;
 }
 
-/** 구독 후보 확정('active'), 제외('excluded'), 해지 유지('cancelled'). name을 주면 그 이름으로 저장한다. */
+/** 구독 후보 확정('active') 또는 제외('excluded'). name을 주면 그 이름으로 저장한다. */
 export async function saveCandidate(
   candidate: SubscriptionCandidate,
-  status: 'active' | 'excluded' | 'cancelled',
+  status: 'active' | 'excluded',
   name?: string,
 ): Promise<void> {
   if (isDemoMode) return demoStore.saveCandidate(candidate, status, name);
@@ -53,6 +53,20 @@ export async function saveCandidate(
     ...args,
     p_service_key: args.p_service_key ?? undefined,
   });
+  if (error) throw error;
+}
+
+/**
+ * 결제를 구독에 연결만 한다. 구독의 상태, 금액, 통화는 그대로 둔다.
+ * 해지한 구독을 다시 결제했지만 구독은 아니라고 답했을 때, 쓴 돈이 리포트에 남게 하려고 쓴다.
+ */
+export async function linkPayments(subscriptionId: string, paymentIds: string[]): Promise<void> {
+  if (isDemoMode) return demoStore.linkPayments(subscriptionId, paymentIds);
+  const { error } = await getSupabase()
+    .from('payments')
+    .update({ subscription_id: subscriptionId })
+    .in('id', paymentIds)
+    .is('subscription_id', null);
   if (error) throw error;
 }
 
