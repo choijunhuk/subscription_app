@@ -139,7 +139,7 @@ export const demoStore = {
     state.subs = state.subs.map((s) => (s.id === id ? { ...s, ...patch } : s));
   },
 
-  async register(payment: ParsedPayment, subscribe: boolean, source: 'paste' | 'manual'): Promise<RegisterResult> {
+  async register(payment: ParsedPayment, subscribe: boolean, source: 'paste' | 'manual' | 'share'): Promise<RegisterResult> {
     const dup = state.pays.find(
       (p) =>
         p.merchant_key === payment.merchantKey &&

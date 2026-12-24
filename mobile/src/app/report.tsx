@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AiAdvice } from '@/components/ai-advice';
 import { ServiceLogo } from '@/components/service-logo';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -130,6 +131,8 @@ export default function ReportScreen() {
                   <ThemedText style={styles.name}>{formatTotals(c.totals)}</ThemedText>
                 </View>
               ))}
+
+              <AiAdvice />
             </Sheet>
           )}
         </ScrollView>
