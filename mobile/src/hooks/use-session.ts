@@ -3,6 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import { demoAuth } from '@/lib/demo-auth';
 import { isDemoMode } from '@/lib/config';
+import { socialLabel } from '@/lib/social-login';
 import { getSupabase, isSupabaseConfigured } from '@/lib/supabase';
 
 /**
@@ -57,6 +58,7 @@ export function useSession() {
     loading,
     signedIn: session !== null,
     signedOut,
-    email: session?.user.email ?? null,
+    // 카카오와 네이버는 이메일을 받지 않으므로 어떤 계정인지만 보여 준다. 이메일이 없으면 빈 문자열이 온다.
+    email: session?.user.email || socialLabel(session?.user.app_metadata.provider),
   };
 }

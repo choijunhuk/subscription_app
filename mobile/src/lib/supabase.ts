@@ -25,6 +25,8 @@ export function getSupabase(): SupabaseClient<Database> {
         autoRefreshToken: true,
         persistSession: true,
         detectSessionInUrl: false,
+        // 간편 로그인이 앱으로 돌아올 때 토큰 대신 한 번만 쓰는 코드를 받는다.
+        flowType: 'pkce',
       },
     });
   }
