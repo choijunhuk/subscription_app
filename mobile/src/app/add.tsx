@@ -207,7 +207,7 @@ export default function AddPaymentScreen() {
           {!review && (
             <>
               <ThemedText themeColor="textSecondary">
-                결제 문자를 붙여넣으면 서비스, 금액, 날짜를 찾아 드려요. 카드번호와 승인번호는 저장하지 않아요.
+                결제 문자를 붙여넣으면 서비스, 금액, 날짜를 찾아 드려요. 카드번호는 끝 4자리만 저장해요.
               </ThemedText>
 
               <TextInput
