@@ -23,6 +23,12 @@ export const demoAuth = {
     return false;
   },
 
+  /** 테스트 버전의 간편 로그인 버튼. 실제 계정을 묻지 않고 샘플 계정으로 들어간다. */
+  signInAsSample() {
+    signedInEmail = DEMO_EMAIL;
+    emit();
+  },
+
   signOut() {
     signedInEmail = null;
     emit();

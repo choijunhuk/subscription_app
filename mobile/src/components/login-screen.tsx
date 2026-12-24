@@ -4,12 +4,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, Field, Notice } from '@/components/ui';
 import { ServiceLogo } from '@/components/service-logo';
+import { SocialButtons } from '@/components/social-buttons';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { DEMO_EMAIL, demoAuth } from '@/lib/demo-auth';
 import { isDemoMode } from '@/lib/config';
 import { describeError } from '@/lib/errors';
+import { type Social, signInWithSocial } from '@/lib/social-login';
 import { getSupabase } from '@/lib/supabase';
 
 const SHOWCASE = ['netflix', 'youtube_premium', 'spotify', 'tving', 'coupang_wow'];
@@ -21,7 +23,7 @@ const SHOWCASE = ['netflix', 'youtube_premium', 'spotify', 'tving', 'coupang_wow
 export function LoginScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState<'in' | 'up' | null>(null);
+  const [busy, setBusy] = useState<'in' | 'up' | Social | null>(null);
   const [message, setMessage] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
 
   const canSubmit = email.trim() !== '' && password !== '' && busy === null;
@@ -41,6 +43,19 @@ export function LoginScreen() {
         password,
       });
       if (error) throw error;
+    } catch (e) {
+      setMessage({ tone: 'error', text: describeError(e) });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function signInSocial(social: Social) {
+    setBusy(social);
+    setMessage(null);
+    try {
+      if (isDemoMode) demoAuth.signInAsSample();
+      else await signInWithSocial(social);
     } catch (e) {
       setMessage({ tone: 'error', text: describeError(e) });
     } finally {
@@ -89,9 +104,13 @@ export function LoginScreen() {
 
           {isDemoMode && (
             <Notice tone="info">
-              데모 계정: {DEMO_EMAIL} / 123456
+              테스트 버전이에요. 카카오·Google·네이버 버튼을 누르면 샘플 계정으로 들어가요. 이메일은 {DEMO_EMAIL}, 비밀번호는 123456이에요.
             </Notice>
           )}
+
+          {message && <Notice tone={message.tone}>{message.text}</Notice>}
+
+          <SocialButtons busy={busy} onPress={signInSocial} />
 
           <Field
             label="이메일"
@@ -113,8 +132,6 @@ export function LoginScreen() {
             returnKeyType="go"
             onSubmitEditing={() => canSubmit && void signIn()}
           />
-
-          {message && <Notice tone={message.tone}>{message.text}</Notice>}
 
           <Button title="로그인" onPress={signIn} disabled={!canSubmit} loading={busy === 'in'} />
           <Button
