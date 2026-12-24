@@ -82,16 +82,23 @@ async function reschedule(views: SubView[]): Promise<void> {
 // 화면이 연달아 새로고침해도 예약이 섞이지 않도록 한 번에 하나씩 처리한다.
 let queue: Promise<void> = Promise.resolve();
 
-/** 알림을 전부 다시 예약한다. 구독이 바뀔 때마다 호출한다. 빈 목록을 넘기면 예약을 모두 지운다. */
-export function syncPaymentReminders(views: SubView[]): Promise<void> {
+function enqueue(job: () => Promise<void>): Promise<void> {
   if (Platform.OS === 'web') return Promise.resolve();
-  queue = queue.catch(() => undefined).then(() => reschedule(views));
+  queue = queue.catch(() => undefined).then(job);
   return queue;
 }
 
-/** 저장된 구독을 다시 읽어 알림을 예약한다. */
-export async function refreshPaymentReminders(): Promise<void> {
-  await syncPaymentReminders(activeSubscriptionViews(await fetchSubscriptions()));
+/** 알림을 전부 다시 예약한다. 구독이 바뀔 때마다 호출한다. 빈 목록을 넘기면 예약을 모두 지운다. */
+export function syncPaymentReminders(views: SubView[]): Promise<void> {
+  return enqueue(() => reschedule(views));
+}
+
+/**
+ * 저장된 구독을 다시 읽어 알림을 예약한다.
+ * 읽기까지 순서대로 처리해야, 읽는 사이에 로그아웃해도 지운 알림이 되살아나지 않는다.
+ */
+export function refreshPaymentReminders(): Promise<void> {
+  return enqueue(async () => reschedule(activeSubscriptionViews(await fetchSubscriptions())));
 }
 
 /** 예약 실패는 화면을 막지 않되 기록은 남긴다. */
