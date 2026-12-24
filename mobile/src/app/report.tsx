@@ -3,9 +3,10 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ServiceLogo } from '@/components/service-logo';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { ACCENT, Card, Notice } from '@/components/ui';
+import { Notice, Sheet } from '@/components/ui';
 import { BottomTabInset, Spacing } from '@/constants/theme';
 import type { Report, Totals } from '@/lib/backend';
 import { describeError } from '@/lib/errors';
@@ -25,6 +26,7 @@ function totalsText(totals: Totals): string {
 export default function ReportScreen() {
   const theme = useTheme();
   const [report, setReport] = useState<Report | null>(null);
+  const [serviceKeys, setServiceKeys] = useState<Record<string, string | null>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -33,6 +35,7 @@ export default function ReportScreen() {
       setError(null);
       const [s, p] = await Promise.all([fetchSubscriptions(), fetchPayments()]);
       setReport(recentReport(s, p));
+      setServiceKeys(Object.fromEntries(s.map((sub) => [sub.id, sub.service_key])));
     } catch (e) {
       setError(describeError(e));
     } finally {
@@ -49,118 +52,91 @@ export default function ReportScreen() {
 
   // 막대 높이는 원화 합계 기준. 원화 기록이 없는 달은 0으로 둔다.
   const krwMax = report ? Math.max(1, ...report.monthly.map((m) => m.totals.KRW ?? 0)) : 1;
+  const serviceMax = report ? Math.max(1, ...report.services.map((x) => x.totals.KRW ?? 0)) : 1;
 
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.container} edges={['top']}>
         <ScrollView contentContainerStyle={styles.content}>
-          <ThemedText type="subtitle">리포트</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            최근 6개월 구독 지출 (구독에 묶인 결제 기준)
-          </ThemedText>
-
-          {error && <Notice tone="error">{error}</Notice>}
-
-          {loading && !report && (
-            <View style={styles.center}>
-              <ActivityIndicator />
+          <View style={styles.top}>
+            <View>
+              <ThemedText themeColor="textSecondary">최근 6개월 동안 쓴 구독료</ThemedText>
+              <ThemedText style={styles.total}>{report ? totalsText(report.totals) : ' '}</ThemedText>
             </View>
-          )}
 
-          {report && (
-            <>
-              <Card>
-                <ThemedText type="small" themeColor="textSecondary">
-                  기간 합계
-                </ThemedText>
-                <ThemedText type="title" style={styles.bigNumber}>
-                  {totalsText(report.totals)}
-                </ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  통화별로 따로 계산합니다. 환율 환산은 하지 않습니다.
-                </ThemedText>
-              </Card>
+            {error && <Notice tone="error">{error}</Notice>}
+            {loading && !report && <ActivityIndicator />}
 
-              <Card>
-                <ThemedText type="smallBold">월별 지출 (원화)</ThemedText>
+            {report && (
+              <View>
                 <View style={styles.chart}>
                   {report.monthly.map((m) => {
                     const krw = m.totals.KRW ?? 0;
                     const height = Math.max(krw > 0 ? 4 : 0, (krw / krwMax) * BAR_MAX_HEIGHT);
+                    const month = `${Number(m.month.slice(5))}월`;
                     return (
-                      <View key={m.month} style={styles.barCol}>
-                        <ThemedText type="small" style={styles.barValue}>
-                          {krw > 0 ? Math.round(krw / 1000) + 'k' : ''}
+                      <View
+                        key={m.month}
+                        accessible
+                        accessibilityLabel={`${month} ${formatMoney(krw, 'KRW')}${m.estimated ? ', 예상 포함' : ''}`}
+                        style={styles.barCol}>
+                        <ThemedText type="smallBold" style={styles.barValue}>
+                          {krw > 0 ? `${(krw / 10000).toFixed(1)}만` : ''}
                         </ThemedText>
-                        <View style={styles.barTrack}>
-                          <View
-                            style={[
-                              styles.bar,
-                              {
-                                height,
-                                backgroundColor: m.estimated ? theme.backgroundSelected : ACCENT,
-                              },
-                            ]}
-                          />
-                        </View>
+                        <View
+                          style={[
+                            styles.bar,
+                            { height, borderColor: theme.accent, backgroundColor: m.estimated ? 'transparent' : theme.accent },
+                          ]}
+                        />
                         <ThemedText type="small" themeColor="textSecondary">
-                          {Number(m.month.slice(5))}월
+                          {month}
                         </ThemedText>
-                        {m.estimated && (
-                          <ThemedText type="small" themeColor="textSecondary" style={styles.estimated}>
-                            예상
-                          </ThemedText>
-                        )}
                       </View>
                     );
                   })}
                 </View>
                 <ThemedText type="small" themeColor="textSecondary">
-                  {'“예상”은 결제 기록이 없어 구독 금액으로 추정한 달입니다.'}
+                  원화 결제만 그렸어요.
+                  {report.monthly.some((m) => m.estimated) ? ' 속이 빈 막대는 결제 기록이 없어 예상한 금액이 들어 있어요.' : ''}
                 </ThemedText>
-              </Card>
+              </View>
+            )}
+          </View>
 
-              <Card>
-                <ThemedText type="smallBold">서비스별</ThemedText>
-                {report.services.length === 0 && (
-                  <ThemedText type="small" themeColor="textSecondary">
-                    기록이 없습니다.
-                  </ThemedText>
-                )}
-                {report.services.map((s) => {
-                  const krw = s.totals.KRW ?? 0;
-                  const max = Math.max(1, ...report.services.map((x) => x.totals.KRW ?? 0));
-                  return (
-                    <View key={s.subscription_id} style={styles.serviceRow}>
-                      <View style={styles.serviceHead}>
-                        <ThemedText type="small">{s.name}</ThemedText>
-                        <ThemedText type="small">{totalsText(s.totals)}</ThemedText>
-                      </View>
-                      <View style={[styles.meterTrack, { backgroundColor: theme.backgroundSelected }]}>
-                        <View style={[styles.meter, { width: `${(krw / max) * 100}%` }]} />
-                      </View>
+          {report && (
+            <Sheet style={styles.sheet}>
+              <ThemedText style={styles.heading}>서비스별</ThemedText>
+              {report.services.length === 0 && (
+                <ThemedText themeColor="textSecondary">구독을 추가하면 여기에 서비스별 금액이 나와요.</ThemedText>
+              )}
+              {report.services.map((s) => (
+                <View key={s.subscription_id} style={styles.service}>
+                  <ServiceLogo serviceKey={serviceKeys[s.subscription_id]} name={s.name} size={48} />
+                  <View style={styles.flex}>
+                    <View style={styles.line}>
+                      <ThemedText style={styles.name}>{s.name}</ThemedText>
+                      <ThemedText style={styles.name}>{totalsText(s.totals)}</ThemedText>
                     </View>
-                  );
-                })}
-              </Card>
-
-              <Card>
-                <ThemedText type="smallBold">카테고리별</ThemedText>
-                {report.categories.length === 0 && (
-                  <ThemedText type="small" themeColor="textSecondary">
-                    기록이 없습니다.
-                  </ThemedText>
-                )}
-                {report.categories.map((c) => (
-                  <View key={c.category} style={styles.serviceHead}>
-                    <ThemedText type="small">
-                      {CATEGORY_LABEL[c.category as keyof typeof CATEGORY_LABEL] ?? c.category}
-                    </ThemedText>
-                    <ThemedText type="small">{totalsText(c.totals)}</ThemedText>
+                    {s.totals.KRW !== undefined && (
+                      <View style={[styles.meterTrack, { backgroundColor: theme.backgroundSelected }]}>
+                        <View
+                          style={[styles.meter, { backgroundColor: theme.accent, width: `${(s.totals.KRW / serviceMax) * 100}%` }]}
+                        />
+                      </View>
+                    )}
                   </View>
-                ))}
-              </Card>
-            </>
+                </View>
+              ))}
+
+              {report.categories.length > 0 && <ThemedText style={[styles.heading, styles.next]}>종류별</ThemedText>}
+              {report.categories.map((c) => (
+                <View key={c.category} style={[styles.line, styles.category]}>
+                  <ThemedText>{CATEGORY_LABEL[c.category as keyof typeof CATEGORY_LABEL] ?? c.category}</ThemedText>
+                  <ThemedText style={styles.name}>{totalsText(c.totals)}</ThemedText>
+                </View>
+              ))}
+            </Sheet>
           )}
         </ScrollView>
       </SafeAreaView>
@@ -170,27 +146,21 @@ export default function ReportScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: {
-    padding: Spacing.four,
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.four,
-  },
-  center: { alignItems: 'center', paddingTop: Spacing.six },
-  bigNumber: { fontSize: 28, lineHeight: 36, marginVertical: Spacing.one },
-  chart: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    marginVertical: Spacing.three,
-    gap: Spacing.one,
-  },
-  barCol: { flex: 1, alignItems: 'center', gap: Spacing.half },
-  barValue: { fontSize: 11, lineHeight: 14 },
-  barTrack: { height: BAR_MAX_HEIGHT, justifyContent: 'flex-end', width: '70%' },
-  bar: { width: '100%', borderRadius: 6 },
-  estimated: { fontSize: 11, lineHeight: 14 },
-  serviceRow: { gap: Spacing.one, marginTop: Spacing.two },
-  serviceHead: { flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.two, marginTop: Spacing.one },
-  meterTrack: { height: 8, borderRadius: 4, overflow: 'hidden' },
-  meter: { height: 8, borderRadius: 4, backgroundColor: ACCENT },
+  content: { flexGrow: 1 },
+  flex: { flex: 1 },
+  top: { paddingHorizontal: 20, paddingTop: Spacing.three, paddingBottom: 20, gap: 20 },
+  total: { fontSize: 32, lineHeight: 42, fontWeight: 800, letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
+  chart: { flexDirection: 'row', alignItems: 'flex-end', gap: 12, marginBottom: 12 },
+  barCol: { flex: 1, alignItems: 'center', gap: 4 },
+  barValue: { fontSize: 13, lineHeight: 18, fontVariant: ['tabular-nums'] },
+  bar: { width: '100%', borderRadius: 6, borderCurve: 'continuous', borderWidth: 2 },
+  sheet: { paddingBottom: BottomTabInset + Spacing.five },
+  heading: { fontSize: 20, lineHeight: 28, fontWeight: 700, marginBottom: Spacing.two },
+  next: { marginTop: Spacing.five },
+  service: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10 },
+  line: { flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.two },
+  name: { flexShrink: 1, fontSize: 16, lineHeight: 24, fontWeight: 700, fontVariant: ['tabular-nums'] },
+  category: { paddingVertical: Spacing.two },
+  meterTrack: { height: 8, borderRadius: 4, overflow: 'hidden', marginTop: 6 },
+  meter: { height: 8, borderRadius: 4 },
 });

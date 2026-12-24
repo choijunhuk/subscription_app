@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, Switch, TextInput, View, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ServiceLogo } from '@/components/service-logo';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { ACCENT, Button, Card, Choice, Field, Notice } from '@/components/ui';
+import { Button, Choice, Field, Notice } from '@/components/ui';
 import { BottomTabInset, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import {
@@ -12,6 +13,7 @@ import {
   type ParseWarning,
   localToday,
   parsePayment,
+  SERVICES,
 } from '@/lib/backend';
 import {
   buildPayment,
@@ -34,6 +36,9 @@ type Review = {
   maskedText: string;
   formError: string | null;
 };
+
+// 결제 대행(Apple, Google Play)은 실제 서비스가 아니므로 고르는 목록에서 뺀다.
+const PICKABLE_SERVICES = SERVICES.filter((s) => !s.aggregator);
 
 const CATEGORY_OPTIONS = (Object.keys(CATEGORY_LABEL) as (keyof typeof CATEGORY_LABEL)[]).map((value) => ({
   value,
@@ -86,11 +91,23 @@ export default function AddPaymentScreen() {
     });
   }
 
-  function startManual() {
+  /** 서비스를 골랐으면 이름과 카테고리를 채운다. 안 골랐으면 빈 칸으로 시작한다. */
+  function startManual(service?: (typeof SERVICES)[number]) {
     setInputNotice(null);
     setReview({
       mode: 'manual',
-      draft: draftFromPartial({}),
+      draft: service
+        ? {
+            ...draftFromPartial({
+              name: service.name,
+              merchant: service.name,
+              merchantKey: service.key,
+              serviceKey: service.key,
+              category: service.category,
+            }),
+            subscribe: true,
+          }
+        : draftFromPartial({}),
       confidence: null,
       warnings: [],
       notice: null,
@@ -159,14 +176,16 @@ export default function AddPaymentScreen() {
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.container} edges={['top']}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <ThemedText type="subtitle">결제 추가</ThemedText>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets>
+          <ThemedText style={styles.title}>{review ? '내용을 확인해 주세요' : '구독 추가'}</ThemedText>
 
           {!review && (
             <>
-              <ThemedText type="small" themeColor="textSecondary">
-                결제 문자나 영수증 내용을 붙여넣으면 금액, 날짜, 서비스명을 찾아 드려요. 카드번호와 승인번호는 저장되지
-                않습니다.
+              <ThemedText themeColor="textSecondary">
+                결제 문자를 붙여넣으면 서비스, 금액, 날짜를 찾아 드려요. 카드번호와 승인번호는 저장하지 않아요.
               </ThemedText>
 
               <TextInput
@@ -176,20 +195,43 @@ export default function AddPaymentScreen() {
                 textAlignVertical="top"
                 placeholder="예) [Netflix] 승인 17,000원 11/25 12:00 ..."
                 placeholderTextColor={theme.textSecondary}
-                style={[styles.textArea, { color: theme.text, backgroundColor: theme.backgroundElement }]}
+                accessibilityLabel="결제 문자"
+                style={[styles.textArea, { color: theme.text, backgroundColor: theme.backgroundElement, borderColor: theme.line }]}
               />
 
               {inputNotice && <Notice tone={inputNotice.tone}>{inputNotice.text}</Notice>}
 
-              <Button title="분석하기" onPress={analyze} disabled={text.trim() === ''} />
-              <Pressable accessibilityRole="button" onPress={startManual} style={styles.linkWrap}>
-                <ThemedText type="linkPrimary">직접 입력하기</ThemedText>
-              </Pressable>
+              <Button title="문자에서 찾기" onPress={analyze} disabled={text.trim() === ''} />
+
+              <ThemedText style={styles.heading}>서비스를 골라서 추가</ThemedText>
+              <View style={styles.grid}>
+                {PICKABLE_SERVICES.map((service) => (
+                  <Pressable
+                    key={service.key}
+                    accessibilityRole="button"
+                    accessibilityLabel={service.name}
+                    onPress={() => startManual(service)}
+                    style={({ pressed }) => [styles.pick, pressed && styles.pressed]}>
+                    <ServiceLogo serviceKey={service.key} name={service.name} size={60} />
+                    <ThemedText style={styles.pickName} numberOfLines={2}>
+                      {service.name}
+                    </ThemedText>
+                  </Pressable>
+                ))}
+              </View>
+              <Button title="목록에 없어요, 직접 입력" variant="secondary" onPress={() => startManual()} />
             </>
           )}
 
           {review && (
             <>
+              <View style={styles.preview}>
+                <ServiceLogo serviceKey={review.draft.serviceKey} name={review.draft.name} size={72} />
+                <ThemedText style={styles.previewName} numberOfLines={2}>
+                  {review.draft.name || '서비스명을 적어 주세요'}
+                </ThemedText>
+              </View>
+
               {review.notice && <Notice tone="warning">{review.notice}</Notice>}
               {review.confidence === 'low' && (
                 <Notice tone="warning">일부 값이 불확실합니다. 강조된 항목을 확인해 주세요.</Notice>
@@ -201,14 +243,14 @@ export default function AddPaymentScreen() {
               ))}
 
               {review.maskedText !== '' && (
-                <Card>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    마스킹된 미리보기 (저장되지 않습니다)
+                <View>
+                  <ThemedText type="smallBold" themeColor="textSecondary">
+                    붙여넣은 문자 (저장하지 않아요)
                   </ThemedText>
                   <ThemedText type="small" style={styles.masked}>
                     {review.maskedText}
                   </ThemedText>
-                </Card>
+                </View>
               )}
 
               <Field
@@ -217,7 +259,7 @@ export default function AddPaymentScreen() {
                 onChangeText={(v) => updateDraft({ name: v })}
                 placeholder="예) 넷플릭스, iCloud+"
                 maxLength={80}
-                style={review.warnings.includes('unknown_merchant') || review.warnings.includes('aggregator') ? styles.highlight : undefined}
+                style={review.warnings.includes('unknown_merchant') || review.warnings.includes('aggregator') ? { borderColor: theme.due, borderWidth: 2 } : undefined}
               />
               <View style={styles.twoCol}>
                 <View style={styles.flex}>
@@ -227,7 +269,7 @@ export default function AddPaymentScreen() {
                     onChangeText={(v) => updateDraft({ amount: v })}
                     keyboardType="decimal-pad"
                     placeholder="17000"
-                    style={review.warnings.includes('multiple_amounts') ? styles.highlight : undefined}
+                    style={review.warnings.includes('multiple_amounts') ? { borderColor: theme.due, borderWidth: 2 } : undefined}
                   />
                 </View>
                 <View style={styles.currencyCol}>
@@ -246,7 +288,7 @@ export default function AddPaymentScreen() {
                 value={review.draft.paidOn}
                 onChangeText={(v) => updateDraft({ paidOn: v })}
                 placeholder="2026-12-18"
-                style={review.warnings.includes('multiple_dates') ? styles.highlight : undefined}
+                style={review.warnings.includes('multiple_dates') ? { borderColor: theme.due, borderWidth: 2 } : undefined}
               />
               <Field
                 label="카드 끝 4자리 (선택)"
@@ -285,7 +327,7 @@ export default function AddPaymentScreen() {
                 <Switch
                   value={review.draft.subscribe}
                   onValueChange={(v) => updateDraft({ subscribe: v })}
-                  trackColor={{ true: ACCENT }}
+                  trackColor={{ true: theme.accent }}
                 />
               </View>
 
@@ -304,23 +346,31 @@ export default function AddPaymentScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   content: {
-    padding: Spacing.four,
+    padding: 20,
     gap: Spacing.three,
     paddingBottom: BottomTabInset + Spacing.four,
   },
   textArea: {
-    minHeight: 160,
-    borderRadius: 12,
+    minHeight: 120,
+    borderRadius: 16,
+    borderCurve: 'continuous',
+    borderWidth: 1,
     padding: Spacing.three,
-    fontSize: 16,
+    fontSize: 17,
   },
-  linkWrap: { alignSelf: 'center', padding: Spacing.two },
+  title: { fontSize: 30, lineHeight: 40, fontWeight: 800, letterSpacing: -0.5 },
+  heading: { fontSize: 20, lineHeight: 28, fontWeight: 700, marginTop: Spacing.three },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 20 },
+  pick: { width: '25%', alignItems: 'center', gap: 6, paddingHorizontal: 2 },
+  pickName: { fontSize: 13, lineHeight: 17, textAlign: 'center' },
+  pressed: { opacity: 0.6 },
+  preview: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
+  previewName: { flex: 1, fontSize: 22, lineHeight: 30, fontWeight: 700 },
   masked: { lineHeight: 20, marginTop: Spacing.one },
   field: { gap: Spacing.one },
   twoCol: { flexDirection: 'row', gap: Spacing.three },
   flex: { flex: 1 },
   currencyCol: { width: 96 },
-  highlight: { borderWidth: 1.5, borderColor: '#d98a00' },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',

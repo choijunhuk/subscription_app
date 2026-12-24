@@ -1,44 +1,56 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { PaymentCalendar } from '@/components/payment-calendar';
+import { ServiceLogo } from '@/components/service-logo';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { ACCENT, Button, Card, Notice } from '@/components/ui';
+import { Button, Choice, Notice, Sheet } from '@/components/ui';
 import { BottomTabInset, Spacing } from '@/constants/theme';
+import { useReminderPermission } from '@/hooks/use-reminder-permission';
+import { useTheme } from '@/hooks/use-theme';
 import type { SubscriptionCandidate } from '@/lib/backend';
-import { isDemoMode } from '@/lib/config';
-import { describeError } from '@/lib/errors';
 import { fetchPayments, fetchSubscriptions, saveCandidate, updateSubscription } from '@/lib/data';
-import { CATEGORY_LABEL, CYCLE_LABEL, formatDateKo, formatMoney } from '@/lib/format';
+import { describeError } from '@/lib/errors';
+import { formatDayKo, formatDaysLeft, formatMoney } from '@/lib/format';
 import { activeSubscriptionViews, monthlyKrwEstimate, pendingCandidates, type SubView } from '@/lib/insights';
 import { syncPaymentReminders } from '@/lib/notifications';
-import { useTheme } from '@/hooks/use-theme';
 
-// 알림 기간을 누를 때마다 바뀌는 순서.
-const NOTIFY_CYCLE: (number | null)[] = [1, 3, 7, null];
-const notifyLabel = (days: number | null) => (days === null ? '알림 끔' : `${days}일 전 알림`);
+const NOTIFY_OPTIONS = [
+  { value: 'off', label: '끄기' },
+  { value: '0', label: '당일' },
+  { value: '1', label: '1일 전' },
+  { value: '3', label: '3일 전' },
+  { value: '7', label: '7일 전' },
+];
+
+function notifyLabel(days: number | null): string {
+  if (days === null) return '알림 꺼짐';
+  return days === 0 ? '당일 알림' : `${days}일 전 알림`;
+}
 
 export default function SubscriptionsScreen() {
   const theme = useTheme();
   const [views, setViews] = useState<SubView[]>([]);
   const [candidates, setCandidates] = useState<SubscriptionCandidate[]>([]);
+  const { permission, request } = useReminderPermission();
+  const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [cancelArmed, setCancelArmed] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [cancelArmed, setCancelArmed] = useState(false);
 
   const load = useCallback(async () => {
     try {
       setError(null);
       const [s, p] = await Promise.all([fetchSubscriptions(), fetchPayments()]);
-      const nextViews = activeSubscriptionViews(s);
-      setViews(nextViews);
+      setViews(activeSubscriptionViews(s));
       setCandidates(pendingCandidates(p, s));
-      // 알림 예약 실패가 화면 로딩을 막지 않도록 따로 처리한다.
-      syncPaymentReminders(nextViews).catch(() => undefined);
+      setLoaded(true);
     } catch (e) {
       setError(describeError(e));
     } finally {
@@ -54,6 +66,12 @@ export default function SubscriptionsScreen() {
     }, [load]),
   );
 
+  // 구독이 바뀌거나 알림을 허용하면 다시 예약한다. 예약이 실패해도 화면은 그대로 쓸 수 있다.
+  // 목록을 한 번도 못 읽었으면(오프라인 등) 기존 예약을 지우지 않도록 건너뛴다.
+  useEffect(() => {
+    if (permission === 'granted' && loaded) syncPaymentReminders(views).catch(() => undefined);
+  }, [permission, views, loaded]);
+
   async function run(id: string, action: () => Promise<void>) {
     setBusyId(id);
     try {
@@ -66,94 +84,34 @@ export default function SubscriptionsScreen() {
     }
   }
 
+  /** 권한을 아직 안 물었으면 묻고, 이미 거부했으면 기기 설정을 연다. */
+  async function enableReminders() {
+    try {
+      if (permission === 'denied') {
+        await Linking.openSettings();
+        return;
+      }
+      await request();
+    } catch (e) {
+      setError(describeError(e));
+    }
+  }
+
+  async function changeNotify(view: SubView, value: string) {
+    const days = value === 'off' ? null : Number(value);
+    if (days !== null && permission === 'undetermined') await enableReminders();
+    await run(view.id, () => updateSubscription(view.id, { notify_days_before: days }));
+  }
+
   const estimate = monthlyKrwEstimate(views);
-
-  const header = (
-    <View style={styles.headerBlock}>
-      <View style={styles.header}>
-        <View>
-          <ThemedText type="subtitle">구독</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            사용 중 {views.length}개
-          </ThemedText>
-        </View>
-      </View>
-
-      {isDemoMode && (
-        <Notice tone="info">데모 모드입니다. 샘플 데이터로 동작하며, 앱을 닫으면 변경 내용은 사라집니다.</Notice>
-      )}
-      {error && <Notice tone="error">{error}</Notice>}
-
-      <Card>
-        <ThemedText type="small" themeColor="textSecondary">
-          한 달 예상 지출 (원화 구독 기준)
-        </ThemedText>
-        <ThemedText type="title" style={styles.summaryNumber}>
-          {formatMoney(estimate.total, 'KRW')}
-        </ThemedText>
-        {estimate.excludedCurrencies.length > 0 && (
-          <ThemedText type="small" themeColor="textSecondary">
-            {estimate.excludedCurrencies.join(', ')} 구독은 환율 계산이 없어 제외했습니다.
-          </ThemedText>
-        )}
-      </Card>
-
-      {candidates.length > 0 && (
-        <View style={styles.section}>
-          <ThemedText type="smallBold">구독 후보 {candidates.length}개</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            반복해서 결제된 내역입니다. 구독이 맞으면 확정하고, 아니면 제외하세요.
-          </ThemedText>
-          {candidates.map((c) => (
-            <Card key={c.merchant_key}>
-              <View style={styles.row}>
-                <View style={styles.flex}>
-                  <ThemedText type="smallBold">{c.name}</ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    {CYCLE_LABEL[c.billing_cycle]} · {c.count}회 결제 · 최근 {formatDateKo(c.anchor_date)}
-                    {c.confidence === 'medium' ? ' · 확인 필요' : ''}
-                  </ThemedText>
-                </View>
-                <ThemedText type="smallBold">{formatMoney(c.amount, c.currency)}</ThemedText>
-              </View>
-              <View style={styles.actions}>
-                <View style={styles.flex}>
-                  <Button
-                    title="구독 확정"
-                    loading={busyId === c.merchant_key}
-                    disabled={busyId !== null}
-                    onPress={() => run(c.merchant_key, () => saveCandidate(c, 'active'))}
-                  />
-                </View>
-                <View style={styles.flex}>
-                  <Button
-                    title="제외"
-                    variant="secondary"
-                    disabled={busyId !== null}
-                    onPress={() => run(c.merchant_key, () => saveCandidate(c, 'excluded'))}
-                  />
-                </View>
-              </View>
-            </Card>
-          ))}
-        </View>
-      )}
-
-      <ThemedText type="smallBold" style={styles.sectionTitle}>
-        내 구독
-      </ThemedText>
-    </View>
-  );
+  const needsPermission =
+    (permission === 'undetermined' || permission === 'denied') && views.some((v) => v.notifyDays !== null);
 
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.container} edges={['top']}>
-        <FlatList
-          data={views}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.list}
-          ListHeaderComponent={header}
-          ItemSeparatorComponent={() => <View style={styles.separator} />}
+        <ScrollView
+          contentContainerStyle={styles.content}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -162,75 +120,140 @@ export default function SubscriptionsScreen() {
                 void load();
               }}
             />
-          }
-          ListEmptyComponent={
-            loading ? (
-              <View style={styles.empty}>
-                <ActivityIndicator />
+          }>
+          <View style={styles.top}>
+            <View>
+              <ThemedText themeColor="textSecondary">매달 나가는 구독료</ThemedText>
+              <ThemedText style={styles.total}>{formatMoney(estimate.total, 'KRW')}</ThemedText>
+              {estimate.excludedCurrencies.length > 0 && (
+                <ThemedText type="small" themeColor="textSecondary">
+                  {estimate.excludedCurrencies.join(', ')} 결제는 빼고 계산했어요.
+                </ThemedText>
+              )}
+            </View>
+            {error && <Notice tone="error">{error}</Notice>}
+            <PaymentCalendar views={views} />
+          </View>
+
+          <Sheet style={styles.sheet}>
+            {needsPermission && (
+              <View style={[styles.prompt, { backgroundColor: theme.background }]}>
+                <ThemedText type="small" style={styles.flex}>
+                  알림이 꺼져 있어서 결제 전에 알려드릴 수 없어요.
+                </ThemedText>
+                <Button size="small" title={permission === 'denied' ? '설정 열기' : '알림 켜기'} onPress={enableReminders} />
               </View>
-            ) : error ? <View /> : (
+            )}
+
+            {candidates.map((c) => (
+              <View key={c.merchant_key} style={[styles.candidate, { borderColor: theme.accent }]}>
+                <View style={styles.row}>
+                  <ServiceLogo serviceKey={c.service_key} name={c.name} />
+                  <View style={styles.flex}>
+                    <ThemedText style={styles.name}>{c.name}</ThemedText>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      {formatMoney(c.amount, c.currency)}씩 {c.count}번 결제했어요. 구독인가요?
+                    </ThemedText>
+                  </View>
+                </View>
+                <View style={styles.actions}>
+                  <View style={styles.flex}>
+                    <Button
+                      size="small"
+                      variant="secondary"
+                      title="아니에요"
+                      disabled={busyId !== null}
+                      onPress={() => run(c.merchant_key, () => saveCandidate(c, 'excluded'))}
+                    />
+                  </View>
+                  <View style={styles.flex}>
+                    <Button
+                      size="small"
+                      title="구독 추가"
+                      loading={busyId === c.merchant_key}
+                      disabled={busyId !== null}
+                      onPress={() => run(c.merchant_key, () => saveCandidate(c, 'active'))}
+                    />
+                  </View>
+                </View>
+              </View>
+            ))}
+
+            {views.length > 0 && <ThemedText style={styles.heading}>구독 {views.length}개</ThemedText>}
+
+            {views.map((item, index) => {
+              const open = openId === item.id;
+              return (
+                <View key={item.id} style={index > 0 && { borderTopWidth: 1, borderTopColor: theme.line }}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: open }}
+                    accessibilityHint="알림과 해지를 설정합니다"
+                    onPress={() => {
+                      setOpenId(open ? null : item.id);
+                      setCancelArmed(false);
+                    }}
+                    style={({ pressed }) => [styles.row, styles.item, pressed && styles.pressed]}>
+                    <ServiceLogo serviceKey={item.serviceKey} name={item.name} />
+                    <View style={styles.flex}>
+                      <ThemedText style={styles.name}>{item.name}</ThemedText>
+                      <ThemedText type="small" themeColor="textSecondary">
+                        {formatDayKo(item.nextBillingOn)}, {notifyLabel(item.notifyDays)}
+                      </ThemedText>
+                    </View>
+                    <View style={styles.right}>
+                      <ThemedText style={styles.amount}>{formatMoney(item.amount, item.currency)}</ThemedText>
+                      <ThemedText type="smallBold" themeColor={item.dDay <= 3 ? 'due' : 'textSecondary'}>
+                        {formatDaysLeft(item.dDay)}
+                      </ThemedText>
+                    </View>
+                  </Pressable>
+
+                  {open && (
+                    <View style={styles.detail}>
+                      <ThemedText type="small" themeColor="textSecondary">
+                        {item.cycle === 'yearly' ? '매년' : '매달'} 결제
+                        {item.cardLast4 ? `, 카드 끝자리 ${item.cardLast4}` : ''}
+                      </ThemedText>
+                      <ThemedText type="smallBold">언제 알려드릴까요?</ThemedText>
+                      <Choice
+                        options={NOTIFY_OPTIONS}
+                        value={item.notifyDays === null ? 'off' : String(item.notifyDays)}
+                        disabled={busyId !== null}
+                        onChange={(v) => void changeNotify(item, v)}
+                      />
+                      <Button
+                        size="small"
+                        variant="secondary"
+                        title={cancelArmed ? '한 번 더 누르면 해지로 표시돼요' : '해지했어요'}
+                        disabled={busyId !== null}
+                        onPress={() => {
+                          if (!cancelArmed) {
+                            setCancelArmed(true);
+                            return;
+                          }
+                          setCancelArmed(false);
+                          setOpenId(null);
+                          void run(item.id, () => updateSubscription(item.id, { status: 'cancelled' }));
+                        }}
+                      />
+                    </View>
+                  )}
+                </View>
+              );
+            })}
+
+            {views.length === 0 && loading && <ActivityIndicator style={styles.empty} />}
+            {views.length === 0 && !loading && !error && (
               <View style={styles.empty}>
-                <ThemedText type="smallBold">아직 구독이 없습니다</ThemedText>
+                <ThemedText style={styles.name}>아직 구독이 없어요</ThemedText>
                 <ThemedText type="small" themeColor="textSecondary" style={styles.center}>
-                  추가 탭에서 결제 문자를 붙여넣거나, 위의 구독 후보를 확정해 보세요.
+                  추가 탭에서 서비스를 고르거나 결제 문자를 붙여넣어 보세요.
                 </ThemedText>
               </View>
-            )
-          }
-          renderItem={({ item }) => {
-            const next = NOTIFY_CYCLE[(NOTIFY_CYCLE.indexOf(item.notifyDays) + 1) % NOTIFY_CYCLE.length];
-            return (
-              <Card>
-                <View style={styles.row}>
-                  <View style={styles.flex}>
-                    <ThemedText type="smallBold">{item.name}</ThemedText>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      {CATEGORY_LABEL[item.category as keyof typeof CATEGORY_LABEL] ?? item.category} · {CYCLE_LABEL[item.cycle]}
-                      {item.cardLast4 ? ` · 끝 ${item.cardLast4}` : ''}
-                    </ThemedText>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      다음 결제 {formatDateKo(item.nextBillingOn)}
-                    </ThemedText>
-                  </View>
-                  <View style={styles.right}>
-                    <ThemedText type="smallBold">{formatMoney(item.amount, item.currency)}</ThemedText>
-                    <View style={[styles.badge, { backgroundColor: theme.backgroundSelected }]}>
-                      <ThemedText type="small">{item.dDay === 0 ? '오늘' : `D-${item.dDay}`}</ThemedText>
-                    </View>
-                  </View>
-                </View>
-
-                <View style={styles.footer}>
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={busyId !== null}
-                    onPress={() => run(item.id, () => updateSubscription(item.id, { notify_days_before: next }))}
-                    style={[styles.chip, { backgroundColor: theme.backgroundElement }]}>
-                    <ThemedText type="small" style={{ color: item.notifyDays === null ? theme.textSecondary : ACCENT }}>
-                      {notifyLabel(item.notifyDays)}
-                    </ThemedText>
-                  </Pressable>
-
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={busyId !== null}
-                    onPress={() => {
-                      if (cancelArmed !== item.id) {
-                        setCancelArmed(item.id);
-                        return;
-                      }
-                      setCancelArmed(null);
-                      void run(item.id, () => updateSubscription(item.id, { status: 'cancelled' }));
-                    }}>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      {cancelArmed === item.id ? '한 번 더 누르면 해지' : '해지'}
-                    </ThemedText>
-                  </Pressable>
-                </View>
-              </Card>
-            );
-          }}
-        />
+            )}
+          </Sheet>
+        </ScrollView>
       </SafeAreaView>
     </ThemedView>
   );
@@ -238,29 +261,31 @@ export default function SubscriptionsScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  headerBlock: { gap: Spacing.three, paddingBottom: Spacing.three },
-  header: { paddingTop: Spacing.two },
-  list: {
-    paddingHorizontal: Spacing.four,
-    paddingBottom: BottomTabInset + Spacing.four,
-    flexGrow: 1,
-  },
-  separator: { height: Spacing.two },
-  section: { gap: Spacing.two },
-  sectionTitle: { marginTop: Spacing.two },
-  summaryNumber: { fontSize: 32, lineHeight: 40, marginVertical: Spacing.one },
-  row: { flexDirection: 'row', gap: Spacing.three },
-  flex: { flex: 1, gap: Spacing.half },
-  right: { alignItems: 'flex-end', gap: Spacing.two },
-  badge: { paddingHorizontal: Spacing.two, paddingVertical: Spacing.half, borderRadius: 999 },
-  actions: { flexDirection: 'row', gap: Spacing.two, marginTop: Spacing.three },
-  footer: {
+  content: { flexGrow: 1 },
+  top: { paddingHorizontal: 20, paddingTop: Spacing.three, paddingBottom: 20, gap: 20 },
+  total: { fontSize: 40, lineHeight: 50, fontWeight: 800, letterSpacing: -1, fontVariant: ['tabular-nums'] },
+  sheet: { paddingBottom: BottomTabInset + Spacing.five },
+  heading: { fontSize: 20, lineHeight: 28, fontWeight: 700, marginBottom: Spacing.one },
+  prompt: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: Spacing.three,
+    gap: 12,
+    borderRadius: 16,
+    borderCurve: 'continuous',
+    padding: 12,
+    paddingLeft: Spacing.three,
+    marginBottom: 20,
   },
-  chip: { paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, borderRadius: 999 },
-  empty: { alignItems: 'center', gap: Spacing.two, paddingTop: Spacing.six },
+  candidate: { borderWidth: 1.5, borderRadius: 20, borderCurve: 'continuous', padding: 14, gap: 14, marginBottom: 20 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  item: { paddingVertical: 14 },
+  pressed: { opacity: 0.6 },
+  flex: { flex: 1 },
+  name: { fontSize: 17, lineHeight: 24, fontWeight: 700 },
+  amount: { fontSize: 17, lineHeight: 24, fontWeight: 700, fontVariant: ['tabular-nums'] },
+  right: { alignItems: 'flex-end' },
+  actions: { flexDirection: 'row', gap: Spacing.two },
+  detail: { gap: 12, paddingBottom: 20 },
+  empty: { alignItems: 'center', gap: Spacing.one, paddingTop: Spacing.five },
   center: { textAlign: 'center' },
 });

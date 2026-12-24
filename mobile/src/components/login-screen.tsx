@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, Field, Notice } from '@/components/ui';
+import { ServiceLogo } from '@/components/service-logo';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
@@ -10,6 +11,8 @@ import { DEMO_EMAIL, demoAuth } from '@/lib/demo-auth';
 import { isDemoMode } from '@/lib/config';
 import { describeError } from '@/lib/errors';
 import { getSupabase } from '@/lib/supabase';
+
+const SHOWCASE = ['netflix', 'youtube_premium', 'spotify', 'tving', 'coupang_wow'];
 
 /**
  * 이메일+비밀번호 로그인·가입 화면.
@@ -72,11 +75,17 @@ export function LoginScreen() {
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safe}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <ThemedText type="subtitle">구독 관리</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            결제 문자를 붙여넣으면 구독을 정리해 드려요. 로그인하면 내 구독만 보입니다.
-          </ThemedText>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets>
+          <View style={styles.logos} accessible={false}>
+            {SHOWCASE.map((key) => (
+              <ServiceLogo key={key} serviceKey={key} name={key} size={56} />
+            ))}
+          </View>
+          <ThemedText style={styles.title}>{'내 구독료,\n언제 얼마나 나갈까요?'}</ThemedText>
+          <ThemedText themeColor="textSecondary">결제 문자를 붙여넣으면 정리하고, 결제 전에 알려드려요.</ThemedText>
 
           {isDemoMode && (
             <Notice tone="info">
@@ -101,6 +110,8 @@ export function LoginScreen() {
             secureTextEntry
             textContentType="password"
             placeholder="6자 이상"
+            returnKeyType="go"
+            onSubmitEditing={() => canSubmit && void signIn()}
           />
 
           {message && <Notice tone={message.tone}>{message.text}</Notice>}
@@ -122,8 +133,10 @@ export function LoginScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   safe: { flex: 1 },
+  logos: { flexDirection: 'row', gap: 12 },
+  title: { fontSize: 30, lineHeight: 40, fontWeight: 800, letterSpacing: -0.5 },
   content: {
-    padding: Spacing.four,
+    padding: 20,
     gap: Spacing.three,
     justifyContent: 'center',
     flexGrow: 1,

@@ -1,26 +1,30 @@
-/**
- * Below are the colors that are used in the app. The colors are defined in the light and dark mode.
- * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://reactnativeunistyles.vercel.app), etc.
- */
-
 import '@/global.css';
 
 import { Platform } from 'react-native';
 
+// 통장 속지의 옅은 녹색 바탕에 먹색 글자, 결제가 임박한 날은 인주색으로 표시한다.
 export const Colors = {
   light: {
-    text: '#000000',
-    background: '#ffffff',
-    backgroundElement: '#F0F0F3',
-    backgroundSelected: '#E0E1E6',
-    textSecondary: '#60646C',
+    text: '#15243B',
+    textSecondary: '#566770',
+    background: '#E9F1EC',
+    backgroundElement: '#FFFFFF',
+    backgroundSelected: '#DCE8E1',
+    line: '#DFE8E2',
+    accent: '#0A7250',
+    onAccent: '#FFFFFF',
+    due: '#C4321C',
   },
   dark: {
-    text: '#ffffff',
+    text: '#F2F7F4',
+    textSecondary: '#9FB0A8',
     background: '#000000',
-    backgroundElement: '#212225',
-    backgroundSelected: '#2E3135',
-    textSecondary: '#B0B4BA',
+    backgroundElement: '#171D1A',
+    backgroundSelected: '#28332D',
+    line: '#28332D',
+    accent: '#35BF8C',
+    onAccent: '#00261A',
+    due: '#FF8069',
   },
 } as const;
 

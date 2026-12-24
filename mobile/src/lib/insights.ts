@@ -1,6 +1,5 @@
 // 화면에 보여 줄 값을 계산하는 순수 함수. Supabase나 기기 기능을 쓰지 않아 테스트하기 쉽다.
 import {
-  addDays,
   addMonths,
   type BillingCycle,
   buildReport,
@@ -17,11 +16,15 @@ import type { PaymentRowT, SubscriptionRowT } from '@/lib/data';
 
 export interface SubView {
   id: string;
+  serviceKey: string | null;
   name: string;
   category: string;
   amount: number;
   currency: string;
   cycle: BillingCycle;
+  /** 최근 결제일과 첫 결제일. 결제 일정을 계산할 때 쓴다. */
+  anchor: string;
+  startedOn: string;
   cardLast4: string | null;
   notifyDays: number | null;
   nextBillingOn: string;
@@ -36,11 +39,14 @@ export function activeSubscriptionViews(rows: SubscriptionRowT[], today = localT
       const cycle = r.billing_cycle as BillingCycle;
       return {
         id: r.id,
+        serviceKey: r.service_key,
         name: r.name,
         category: r.category,
         amount: r.amount,
         currency: r.currency,
         cycle,
+        anchor: r.anchor_date,
+        startedOn: r.started_on,
         cardLast4: r.card_last4,
         notifyDays: r.notify_days_before,
         nextBillingOn: nextBillingDate(r.anchor_date, cycle, today, r.started_on),
@@ -92,11 +98,4 @@ export function recentReport(
     paid_on: p.paid_on,
   }));
   return buildReport(subs, pays, { from, to: thisMonth }, today);
-}
-
-/** 알림을 보낼 날짜(결제 N일 전). 이미 지났으면 null. */
-export function reminderDate(view: SubView, today = localToday()): string | null {
-  if (view.notifyDays === null) return null;
-  const on = addDays(view.nextBillingOn, -view.notifyDays);
-  return on < today ? null : on;
 }

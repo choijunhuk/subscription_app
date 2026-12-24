@@ -14,6 +14,9 @@ export {
   detectRecurring,
   toSaveSubscriptionArgs,
   buildReport,
+  findService,
+  paymentCalendar,
+  upcomingReminders,
   SERVICES,
 } from '../../../backend/src';
 

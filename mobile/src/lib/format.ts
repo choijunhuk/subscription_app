@@ -37,3 +37,16 @@ export function formatDateKo(date: string): string {
   if (!y || !m || !d) return date;
   return `${y}년 ${m}월 ${d}일`;
 }
+
+/** 'YYYY-MM-DD' → '12월 3일' */
+export function formatDayKo(date: string): string {
+  const [, m, d] = date.split('-').map(Number);
+  return `${m}월 ${d}일`;
+}
+
+/** 결제일까지 남은 일수를 말로. */
+export function formatDaysLeft(days: number): string {
+  if (days === 0) return '오늘';
+  if (days === 1) return '내일';
+  return `${days}일 뒤`;
+}

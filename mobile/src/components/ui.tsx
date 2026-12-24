@@ -10,53 +10,55 @@ import {
 } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Spacing } from '@/constants/theme';
+import { Spacing, type ThemeColor } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-export const ACCENT = '#3c87f7';
-
-const TONE_COLOR = {
-  info: ACCENT,
-  success: '#2e9e5b',
-  warning: '#d98a00',
-  error: '#d64545',
-} as const;
+const TONE_COLOR: Record<'info' | 'success' | 'warning' | 'error', ThemeColor> = {
+  info: 'text',
+  success: 'accent',
+  warning: 'due',
+  error: 'due',
+};
 
 export function Button({
   title,
   onPress,
   variant = 'primary',
+  size = 'large',
   disabled,
   loading,
 }: {
   title: string;
   onPress: () => void;
   variant?: 'primary' | 'secondary';
+  size?: 'large' | 'small';
   disabled?: boolean;
   loading?: boolean;
 }) {
   const theme = useTheme();
   const isPrimary = variant === 'primary';
   const inactive = disabled || loading;
+  const color = isPrimary ? theme.onAccent : theme.text;
 
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={{ disabled: !!inactive, busy: !!loading }}
       onPress={onPress}
       disabled={inactive}
+      hitSlop={size === 'small' ? 4 : undefined}
       style={({ pressed }) => [
         styles.button,
+        size === 'small' && styles.buttonSmall,
         {
-          backgroundColor: isPrimary ? ACCENT : theme.backgroundElement,
-          opacity: inactive ? 0.5 : pressed ? 0.8 : 1,
+          backgroundColor: isPrimary ? theme.accent : theme.backgroundSelected,
+          opacity: inactive ? 0.45 : pressed ? 0.8 : 1,
         },
       ]}>
       {loading ? (
-        <ActivityIndicator color={isPrimary ? '#ffffff' : theme.text} />
+        <ActivityIndicator color={color} />
       ) : (
-        <ThemedText style={[styles.buttonText, { color: isPrimary ? '#ffffff' : theme.text }]}>
-          {title}
-        </ThemedText>
+        <ThemedText style={[styles.buttonText, size === 'small' && styles.buttonTextSmall, { color }]}>{title}</ThemedText>
       )}
     </Pressable>
   );
@@ -70,42 +72,46 @@ export function Field({ label, style, ...props }: TextInputProps & { label: stri
         {label}
       </ThemedText>
       <TextInput
+        accessibilityLabel={label}
         placeholderTextColor={theme.textSecondary}
         {...props}
-        style={[styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }, style]}
+        style={[
+          styles.input,
+          { color: theme.text, backgroundColor: theme.backgroundElement, borderColor: theme.line },
+          style,
+        ]}
       />
     </View>
   );
 }
 
-export function Notice({
-  tone = 'info',
-  children,
-}: {
-  tone?: keyof typeof TONE_COLOR;
-  children: ReactNode;
-}) {
+export function Notice({ tone = 'info', children }: { tone?: keyof typeof TONE_COLOR; children: ReactNode }) {
   const theme = useTheme();
   return (
-    <View style={[styles.notice, { backgroundColor: theme.backgroundElement, borderLeftColor: TONE_COLOR[tone] }]}>
-      <ThemedText type="small">{children}</ThemedText>
+    <View accessibilityLiveRegion="polite" style={[styles.notice, { backgroundColor: theme.backgroundSelected }]}>
+      <ThemedText type="small" themeColor={TONE_COLOR[tone]}>
+        {children}
+      </ThemedText>
     </View>
   );
 }
 
-export function Card({ children, style }: { children: ReactNode; style?: ViewStyle }) {
+/** 화면 아래쪽을 채우는 흰 면. 목록과 설정 항목을 올려놓는다. */
+export function Sheet({ children, style }: { children: ReactNode; style?: ViewStyle }) {
   const theme = useTheme();
-  return <View style={[styles.card, { backgroundColor: theme.backgroundElement }, style]}>{children}</View>;
+  return <View style={[styles.sheet, { backgroundColor: theme.backgroundElement }, style]}>{children}</View>;
 }
 
 export function Choice<T extends string>({
   options,
   value,
   onChange,
+  disabled,
 }: {
   options: { value: T; label: string }[];
   value: T;
   onChange: (value: T) => void;
+  disabled?: boolean;
 }) {
   const theme = useTheme();
   return (
@@ -116,9 +122,11 @@ export function Choice<T extends string>({
           <Pressable
             key={o.value}
             accessibilityRole="button"
+            accessibilityState={{ selected, disabled: !!disabled }}
+            disabled={disabled}
             onPress={() => onChange(o.value)}
-            style={[styles.chip, { backgroundColor: selected ? ACCENT : theme.backgroundElement }]}>
-            <ThemedText type="small" style={{ color: selected ? '#ffffff' : theme.text }}>
+            style={[styles.chip, { backgroundColor: selected ? theme.accent : theme.backgroundSelected }]}>
+            <ThemedText type="small" style={{ color: selected ? theme.onAccent : theme.text }}>
               {o.label}
             </ThemedText>
           </Pressable>
@@ -130,42 +138,34 @@ export function Choice<T extends string>({
 
 const styles = StyleSheet.create({
   button: {
-    minHeight: 48,
-    borderRadius: 12,
+    minHeight: 52,
+    borderRadius: 14,
+    borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: Spacing.three,
   },
-  buttonText: {
-    fontWeight: '600',
-    fontSize: 16,
-  },
-  field: {
-    gap: Spacing.one,
-  },
+  buttonSmall: { minHeight: 40, borderRadius: 10, paddingHorizontal: 14 },
+  buttonText: { fontWeight: 700, fontSize: 17 },
+  buttonTextSmall: { fontSize: 14, lineHeight: 20 },
+  field: { gap: 6 },
   input: {
-    minHeight: 46,
-    borderRadius: 10,
+    minHeight: 50,
+    borderRadius: 12,
+    borderCurve: 'continuous',
+    borderWidth: 1,
     paddingHorizontal: Spacing.three,
-    fontSize: 16,
+    fontSize: 17,
   },
-  notice: {
-    borderLeftWidth: 4,
-    borderRadius: 8,
-    padding: Spacing.three,
+  notice: { borderRadius: 12, borderCurve: 'continuous', paddingHorizontal: Spacing.three, paddingVertical: 12 },
+  sheet: {
+    flexGrow: 1,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    borderCurve: 'continuous',
+    paddingHorizontal: 20,
+    paddingTop: Spacing.four,
   },
-  card: {
-    borderRadius: 16,
-    padding: Spacing.three,
-  },
-  choiceRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.two,
-  },
-  chip: {
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-    borderRadius: 999,
-  },
+  choiceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  chip: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 999 },
 });
