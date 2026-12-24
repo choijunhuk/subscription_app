@@ -93,15 +93,26 @@ await supabase.from('subscriptions').delete().eq('id', id); // 삭제: 결제 �
 
 ## 4. 결제일 알림
 
-구독마다 `notify_days_before`(기본 1, null이면 끔)가 있다. 알림 날짜는 다음과 같이 구해서 `expo-notifications`로 예약한다.
+구독마다 `notify_days_before`(기본 1, 0이면 당일, null이면 끔)가 있다. 예약할 알림은 `upcomingReminders`로 구해서 `expo-notifications`로 예약한다.
 
 ```ts
-if (sub.notify_days_before !== null) {
-  const next = nextBillingDate(sub.anchor_date, sub.billing_cycle, today, sub.started_on);
-  const notifyOn = addDays(next, -sub.notify_days_before);
-  // notifyOn이 오늘 이후일 때만 예약한다.
-}
+const reminders = upcomingReminders(
+  subscriptions.map((sub) => ({
+    ...sub,
+    anchor: sub.anchor_date,
+    cycle: sub.billing_cycle,
+    startedOn: sub.started_on,
+    notifyDays: sub.notify_days_before,
+  })),
+  localToday(),
+);
+// [{ item, remindOn, billingOn }, ...] 가까운 순서. 구독마다 3회차, 전체 60개까지.
 ```
+
+여러 회차를 예약하므로 앱을 한동안 열지 않아도 알림이 이어진다. iOS는 앱마다 예약 알림을 64개까지만 보관한다.
+Android 13부터는 알림 채널을 먼저 만들어야 권한 창이 뜬다 (`mobile/src/lib/notifications.ts`).
+
+같은 형식의 값을 `paymentCalendar(items, today)`에 넘기면 이번 주부터 5주 동안의 결제일 달력을 얻는다.
 
 설정 변경은 `update({ notify_days_before: 3 })`로 저장한다. 구독 목록이 바뀌면(등록, 수정, 해지) 예약을 지우고 다시 건다.
 
@@ -162,3 +173,5 @@ const report = buildReport(subscriptions, payments, { from: '2026-06', to: '2026
 ## 서비스 사전
 
 `SERVICES`를 가져다 수동 입력 화면의 서비스 선택 목록으로 쓸 수 있다. 각 항목은 `{ key, name, category, aliases }`다. 목록에서 고른 서비스로 저장할 때는 `serviceKey`와 `merchantKey`에 `key`를 넣는다.
+
+서비스 로고는 `mobile/assets/logos/<서비스 키>.png`에 있다. 사전에 서비스를 추가하면 로고 파일을 넣고 `mobile/src/lib/logos.ts`에도 한 줄 적는다. 로고가 없으면 이름의 첫 글자가 나온다.
