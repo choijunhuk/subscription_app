@@ -27,7 +27,7 @@ export function useSession() {
 
     sb.auth.getSession().then(({ data, error }) => {
       setSession(data.session);
-      setSignedOut(!data.session && !error);
+      if (!data.session && !error) setSignedOut(true);
       setLoading(false);
     });
 
