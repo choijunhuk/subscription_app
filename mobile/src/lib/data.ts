@@ -88,6 +88,7 @@ export async function signOutUser(): Promise<void> {
     demoAuth.signOut();
     return demoStore.signOut();
   }
-  const { error } = await getSupabase().auth.signOut();
+  // 이 기기에서만 로그아웃한다. 오프라인이어도 기기에 저장된 로그인 정보는 지워진다.
+  const { error } = await getSupabase().auth.signOut({ scope: 'local' });
   if (error) throw error;
 }

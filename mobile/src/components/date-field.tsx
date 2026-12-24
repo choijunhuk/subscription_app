@@ -43,6 +43,8 @@ export function DateField({
       display={Platform.OS === 'android' ? undefined : 'compact'}
       locale="ko_KR"
       accentColor={theme.accent}
+      positiveButton={{ label: '확인' }}
+      negativeButton={{ label: '취소' }}
       onValueChange={(_event, date) => {
         setOpen(false);
         onChange(localToday(date));

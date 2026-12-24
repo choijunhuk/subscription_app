@@ -66,10 +66,11 @@ export function activeSubscriptionViews(rows: SubscriptionRowT[], today = localT
 }
 
 /**
- * 구독 후보. 이미 구독 목록에 있는 가맹점(확정이든 제외든)은 빼서 다시 뜨지 않게 한다.
+ * 구독 후보. 사용 중이거나 후보에서 제외한 가맹점은 빼서 다시 뜨지 않게 한다.
+ * 해지한 뒤에 다시 결제한 서비스는 후보로 올린다. 해지 전 결제는 구독에 연결돼 있어 여기 들어오지 않는다.
  */
 export function pendingCandidates(payments: PaymentRowT[], subscriptions: SubscriptionRowT[]): SubscriptionCandidate[] {
-  const known = new Set(subscriptions.map((s) => s.merchant_key));
+  const known = new Set(subscriptions.filter((s) => s.status !== 'cancelled').map((s) => s.merchant_key));
   return detectRecurring(payments).filter((c) => !known.has(c.merchant_key));
 }
 
