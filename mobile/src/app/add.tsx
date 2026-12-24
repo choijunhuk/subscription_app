@@ -50,11 +50,13 @@ export default function AddPaymentScreen() {
   const [review, setReview] = useState<Review | null>(null);
   const [inputNotice, setInputNotice] = useState<{ tone: 'info' | 'error' | 'success'; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [shareCount, setShareCount] = useState(0);
 
   // 다른 앱에서 공유한 문자는 붙여넣은 것처럼 바로 읽는다. 앱이 켜져 있을 때 공유하면 다시 앞으로 올 때 받는다.
   const openShared = useEffectEvent(() => {
     const shared = takeSharedText();
     if (!shared) return;
+    setShareCount((n) => n + 1);
     setText(shared);
     analyze(shared, 'share');
   });
@@ -193,7 +195,8 @@ export default function AddPaymentScreen() {
       <SafeAreaView style={styles.container} edges={['top']}>
         <ScrollView
           // 입력과 확인을 오갈 때 맨 위부터 보여 준다.
-          key={review ? 'review' : 'input'}
+          // 공유를 새로 받으면 입력칸도 새로 만든다. 그러지 않으면 안드로이드가 다른 탭에서 돌아올 때 옛 글자를 되살린다.
+          key={`${review ? 'review' : 'input'}-${shareCount}`}
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets>
@@ -262,7 +265,7 @@ export default function AddPaymentScreen() {
               {review.maskedText !== '' && (
                 <View>
                   <ThemedText type="smallBold" themeColor="textSecondary">
-                    붙여넣은 문자 (저장하지 않아요)
+                    문자 내용 (저장하지 않아요)
                   </ThemedText>
                   <ThemedText type="small" style={styles.masked}>
                     {review.maskedText}
