@@ -25,11 +25,15 @@ export function useSession() {
     if (isDemoMode || !isSupabaseConfigured) return;
     const sb = getSupabase();
 
-    sb.auth.getSession().then(({ data, error }) => {
-      setSession(data.session);
-      if (!data.session && !error) setSignedOut(true);
-      setLoading(false);
-    });
+    sb.auth
+      .getSession()
+      .then(({ data, error }) => {
+        setSession(data.session);
+        if (!data.session && !error) setSignedOut(true);
+      })
+      // 저장된 로그인 정보를 못 읽으면 로그인 화면을 보여 준다.
+      .catch((e: unknown) => console.warn('로그인 상태를 읽지 못했습니다.', e))
+      .finally(() => setLoading(false));
 
     const { data: sub } = sb.auth.onAuthStateChange((event, next) => {
       setSession(next);

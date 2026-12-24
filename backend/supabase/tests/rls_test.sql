@@ -1,7 +1,7 @@
 -- 권한(RLS)과 저장 함수 검증. 실행: npm run db:test
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(34);
+select plan(39);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'a@example.test'),
@@ -173,6 +173,25 @@ set local role authenticated;
 select throws_ok(
   $$ update public.payments set subscription_id = current_setting('test.a_netflix')::uuid $$,
   '23503', null, 'B의 결제를 A의 구독에 연결할 수 없다');
+
+-- 해지한 구독을 다른 통화로 다시 결제하고 구독이 아니라고 답하면, 앱은 결제만 연결한다. 구독과 지난 결제는 그대로다.
+update public.subscriptions set status = 'cancelled' where merchant_key = 'netflix';
+select public.register_payment('netflix', '넷플릭스', 13, '2027-01-25', p_currency => 'USD');
+select public.register_payment('netflix', '넷플릭스', 13, '2027-02-25', p_currency => 'USD');
+update public.payments set subscription_id = (select id from public.subscriptions where merchant_key = 'netflix')
+  where merchant_key = 'netflix' and subscription_id is null;
+select results_eq(
+  $$ select status, currency, amount::int from public.subscriptions where merchant_key = 'netflix' $$,
+  $$ values ('cancelled'::text, 'KRW'::text, 17000) $$, '결제를 연결해도 해지한 구독은 바뀌지 않는다');
+select results_eq(
+  $$ select p.currency, count(*) from public.payments p join public.subscriptions s on s.id = p.subscription_id
+      where s.merchant_key = 'netflix' group by 1 order by 1 $$,
+  $$ values ('KRW'::text, 1::bigint), ('USD'::text, 2::bigint) $$, '지난 결제와 새 결제가 모두 구독에 연결돼 있다');
+
+-- 나눠 내기: 기본은 혼자이고, 1명에서 20명까지만 받는다.
+select is((select count(*) from public.subscriptions where split_count <> 1), 0::bigint, '나눠 내는 사람 수의 기본값은 1이다');
+select lives_ok($$ update public.subscriptions set split_count = 4 $$, '나눠 내는 사람 수를 바꿀 수 있다');
+select throws_ok($$ update public.subscriptions set split_count = 0 $$, '23514', null, '나눠 내는 사람 수는 1보다 작을 수 없다');
 
 -- 로그인하지 않은 사용자
 set local role anon;

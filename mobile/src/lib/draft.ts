@@ -59,16 +59,35 @@ export function draftFromPartial(partial: Partial<ParsedPayment>): Draft {
 
 export type BuildResult = { ok: true; payment: ParsedPayment } | { ok: false; error: string };
 
-export function buildPayment(draft: Draft): BuildResult {
-  const name = draft.name.trim();
+/** 서비스명과 금액 검사. 추가 화면과 수정 화면이 함께 쓴다. */
+export function checkNameAndAmount(
+  nameText: string,
+  amountText: string,
+): { ok: true; name: string; amount: number } | { ok: false; error: string } {
+  const name = nameText.trim();
   if (!name) return { ok: false, error: '서비스명을 입력해 주세요.' };
   if (name.length > 80) return { ok: false, error: '서비스명은 80자 이하로 입력해 주세요.' };
   if (/\d{8,}/.test(name)) return { ok: false, error: '서비스명에 긴 숫자를 넣을 수 없습니다.' };
 
-  const amount = Number(draft.amount.replace(/,/g, '').trim());
+  const amount = Number(amountText.replace(/,/g, '').trim());
   if (!Number.isFinite(amount) || amount <= 0) {
     return { ok: false, error: '금액은 0보다 큰 숫자로 입력해 주세요.' };
   }
+  return { ok: true, name, amount };
+}
+
+export const DATE_ERROR = '결제일은 YYYY-MM-DD 형식으로 입력해 주세요.';
+
+/** 웹에서는 날짜를 글자로 적으므로 실제로 있는 날짜인지 확인한다. */
+export function isValidDate(text: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  return m !== null && makeDate(Number(m[1]), Number(m[2]), Number(m[3])) === text;
+}
+
+export function buildPayment(draft: Draft): BuildResult {
+  const basics = checkNameAndAmount(draft.name, draft.amount);
+  if (!basics.ok) return basics;
+  const { name, amount } = basics;
 
   const currency = draft.currency.trim().toUpperCase();
   if (!/^[A-Z]{3}$/.test(currency)) {
@@ -76,10 +95,7 @@ export function buildPayment(draft: Draft): BuildResult {
   }
 
   const paidOn = draft.paidOn.trim();
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(paidOn);
-  if (!m || makeDate(Number(m[1]), Number(m[2]), Number(m[3])) !== paidOn) {
-    return { ok: false, error: '결제일은 YYYY-MM-DD 형식으로 입력해 주세요.' };
-  }
+  if (!isValidDate(paidOn)) return { ok: false, error: DATE_ERROR };
 
   const card = draft.cardLast4.trim();
   if (card !== '' && !/^\d{4}$/.test(card)) {

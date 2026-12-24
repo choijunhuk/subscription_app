@@ -8,20 +8,14 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Notice, Sheet } from '@/components/ui';
 import { BottomTabInset, Spacing } from '@/constants/theme';
-import type { Report, Totals } from '@/lib/backend';
+import type { Report } from '@/lib/backend';
 import { describeError } from '@/lib/errors';
 import { fetchPayments, fetchSubscriptions } from '@/lib/data';
-import { CATEGORY_LABEL, formatMoney } from '@/lib/format';
+import { CATEGORY_LABEL, formatMoney, formatTotals } from '@/lib/format';
 import { recentReport } from '@/lib/insights';
 import { useTheme } from '@/hooks/use-theme';
 
 const BAR_MAX_HEIGHT = 140;
-
-/** 통화별 합계를 한 줄로. 통화끼리 더하지 않는다. */
-function totalsText(totals: Totals): string {
-  const parts = Object.entries(totals).map(([currency, amount]) => formatMoney(amount, currency));
-  return parts.length === 0 ? '없음' : parts.join(' + ');
-}
 
 export default function ReportScreen() {
   const theme = useTheme();
@@ -61,7 +55,7 @@ export default function ReportScreen() {
           <View style={styles.top}>
             <View>
               <ThemedText themeColor="textSecondary">최근 6개월 동안 쓴 구독료</ThemedText>
-              <ThemedText style={styles.total}>{report ? totalsText(report.totals) : ' '}</ThemedText>
+              <ThemedText style={styles.total}>{report ? formatTotals(report.totals) : ' '}</ThemedText>
             </View>
 
             {error && <Notice tone="error">{error}</Notice>}
@@ -116,7 +110,7 @@ export default function ReportScreen() {
                   <View style={styles.flex}>
                     <View style={styles.line}>
                       <ThemedText style={styles.name}>{s.name}</ThemedText>
-                      <ThemedText style={styles.name}>{totalsText(s.totals)}</ThemedText>
+                      <ThemedText style={styles.name}>{formatTotals(s.totals)}</ThemedText>
                     </View>
                     {s.totals.KRW !== undefined && (
                       <View style={[styles.meterTrack, { backgroundColor: theme.backgroundSelected }]}>
@@ -133,7 +127,7 @@ export default function ReportScreen() {
               {report.categories.map((c) => (
                 <View key={c.category} style={[styles.line, styles.category]}>
                   <ThemedText>{CATEGORY_LABEL[c.category as keyof typeof CATEGORY_LABEL] ?? c.category}</ThemedText>
-                  <ThemedText style={styles.name}>{totalsText(c.totals)}</ThemedText>
+                  <ThemedText style={styles.name}>{formatTotals(c.totals)}</ThemedText>
                 </View>
               ))}
             </Sheet>

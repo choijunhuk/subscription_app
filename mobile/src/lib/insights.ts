@@ -1,5 +1,6 @@
 // 화면에 보여 줄 값을 계산하는 순수 함수. Supabase나 기기 기능을 쓰지 않아 테스트하기 쉽다.
 import {
+  addDays,
   addMonths,
   type BillingCycle,
   buildReport,
@@ -7,12 +8,16 @@ import {
   detectRecurring,
   localToday,
   nextBillingDate,
+  type PriceIncrease,
+  priceIncrease,
   type Report,
   type ReportPaymentRow,
   type SubscriptionCandidate,
   type SubscriptionRow,
+  type Totals,
 } from '@/lib/backend';
 import type { PaymentRowT, SubscriptionRowT } from '@/lib/data';
+import type { Rates } from '@/lib/rates';
 
 export interface SubView {
   id: string;
@@ -26,6 +31,8 @@ export interface SubView {
   anchor: string;
   startedOn: string;
   cardLast4: string | null;
+  /** 함께 내는 사람 수. 1이면 혼자 낸다. */
+  splitCount: number;
   notifyDays: number | null;
   nextBillingOn: string;
   dDay: number;
@@ -48,6 +55,8 @@ export function activeSubscriptionViews(rows: SubscriptionRowT[], today = localT
         anchor: r.anchor_date,
         startedOn: r.started_on,
         cardLast4: r.card_last4,
+        // 나눠 내기 열이 아직 없는 DB에서도 동작하게 한다.
+        splitCount: r.split_count ?? 1,
         notifyDays: r.notify_days_before,
         nextBillingOn: nextBillingDate(r.anchor_date, cycle, today, r.started_on),
         dDay: dDay(r.anchor_date, cycle, today, r.started_on),
@@ -56,26 +65,43 @@ export function activeSubscriptionViews(rows: SubscriptionRowT[], today = localT
     .sort((a, b) => a.dDay - b.dDay);
 }
 
+/** cancelledId: 전에 해지한 구독이면 그 id. 거절해도 제외로 바꾸지 않고 결제만 이 구독에 연결한다. */
+export type PendingCandidate = SubscriptionCandidate & { cancelledId: string | null };
+
 /**
- * 구독 후보. 이미 구독 목록에 있는 가맹점(확정이든 제외든)은 빼서 다시 뜨지 않게 한다.
+ * 구독 후보. 사용 중이거나 후보에서 제외한 가맹점은 빼서 다시 뜨지 않게 한다.
+ * 해지한 뒤에 다시 결제한 서비스는 쓰던 이름 그대로 후보로 올린다. 해지 전 결제는 구독에 연결돼 있어 여기 들어오지 않는다.
  */
-export function pendingCandidates(payments: PaymentRowT[], subscriptions: SubscriptionRowT[]): SubscriptionCandidate[] {
-  const known = new Set(subscriptions.map((s) => s.merchant_key));
-  return detectRecurring(payments).filter((c) => !known.has(c.merchant_key));
+export function pendingCandidates(payments: PaymentRowT[], subscriptions: SubscriptionRowT[]): PendingCandidate[] {
+  const byMerchant = new Map(subscriptions.map((s) => [s.merchant_key, s]));
+  return detectRecurring(payments).flatMap((c): PendingCandidate[] => {
+    const saved = byMerchant.get(c.merchant_key);
+    if (!saved) return [{ ...c, cancelledId: null }];
+    if (saved.status !== 'cancelled') return [];
+    return [{ ...c, name: saved.name, category: saved.category, cancelledId: saved.id }];
+  });
 }
 
-/** 원화 구독을 한 달 기준으로 환산한 합계. 외화는 환율을 적용하지 않으므로 제외한다. */
-export function monthlyKrwEstimate(views: SubView[]): { total: number; excludedCurrencies: string[] } {
-  let total = 0;
-  const excluded = new Set<string>();
-  for (const v of views) {
-    if (v.currency !== 'KRW') {
-      excluded.add(v.currency);
-      continue;
-    }
-    total += v.cycle === 'yearly' ? v.amount / 12 : v.amount;
+/** 환율을 아는 통화는 원화로 바꿔 더하고, 모르는 통화는 그대로 남긴다. */
+export function toKrw(totals: Totals, rates: Rates): Totals {
+  const result: Totals = {};
+  for (const [currency, amount] of Object.entries(totals)) {
+    const rate = currency === 'KRW' ? 1 : rates[currency]?.krw;
+    const key = rate ? 'KRW' : currency;
+    result[key] = (result[key] ?? 0) + amount * (rate ?? 1);
   }
-  return { total: Math.round(total), excludedCurrencies: [...excluded] };
+  return result;
+}
+
+/** 최근 두 달 안에 값이 오른 구독. 구독 id로 찾는다. */
+export function recentIncreases(views: SubView[], payments: PaymentRowT[], today = localToday()): Record<string, PriceIncrease> {
+  const since = addDays(today, -60);
+  const result: Record<string, PriceIncrease> = {};
+  for (const view of views) {
+    const increase = priceIncrease(payments, view.id);
+    if (increase && increase.paidOn >= since) result[view.id] = increase;
+  }
+  return result;
 }
 
 /** 최근 여섯 달 리포트. 이번 달을 포함한다. */
