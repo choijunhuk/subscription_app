@@ -76,6 +76,14 @@ export function checkNameAndAmount(
   return { ok: true, name, amount };
 }
 
+export const DATE_ERROR = '결제일은 YYYY-MM-DD 형식으로 입력해 주세요.';
+
+/** 웹에서는 날짜를 글자로 적으므로 실제로 있는 날짜인지 확인한다. */
+export function isValidDate(text: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  return m !== null && makeDate(Number(m[1]), Number(m[2]), Number(m[3])) === text;
+}
+
 export function buildPayment(draft: Draft): BuildResult {
   const basics = checkNameAndAmount(draft.name, draft.amount);
   if (!basics.ok) return basics;
@@ -87,10 +95,7 @@ export function buildPayment(draft: Draft): BuildResult {
   }
 
   const paidOn = draft.paidOn.trim();
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(paidOn);
-  if (!m || makeDate(Number(m[1]), Number(m[2]), Number(m[3])) !== paidOn) {
-    return { ok: false, error: '결제일은 YYYY-MM-DD 형식으로 입력해 주세요.' };
-  }
+  if (!isValidDate(paidOn)) return { ok: false, error: DATE_ERROR };
 
   const card = draft.cardLast4.trim();
   if (card !== '' && !/^\d{4}$/.test(card)) {

@@ -12,11 +12,11 @@ import { Button, Choice, Notice, Sheet } from '@/components/ui';
 import { BottomTabInset, Spacing } from '@/constants/theme';
 import { useReminderPermission } from '@/hooks/use-reminder-permission';
 import { useTheme } from '@/hooks/use-theme';
-import { findOverlaps, monthlyTotals, myShare, type PriceIncrease, type SubscriptionCandidate, yearlyCost } from '@/lib/backend';
+import { findOverlaps, monthlyTotals, myShare, type PriceIncrease, yearlyCost } from '@/lib/backend';
 import { fetchPayments, fetchSubscriptions, saveCandidate, type SubscriptionRowT, updateSubscription } from '@/lib/data';
 import { describeError } from '@/lib/errors';
 import { CATEGORY_LABEL, formatDayKo, formatDaysLeft, formatMoney, formatTotals } from '@/lib/format';
-import { activeSubscriptionViews, pendingCandidates, recentIncreases, type SubView, toKrw } from '@/lib/insights';
+import { activeSubscriptionViews, type PendingCandidate, pendingCandidates, recentIncreases, type SubView, toKrw } from '@/lib/insights';
 import { logReminderError, syncPaymentReminders } from '@/lib/notifications';
 import { fetchKrwRates, type Rates } from '@/lib/rates';
 
@@ -36,7 +36,7 @@ function notifyLabel(days: number | null): string {
 export default function SubscriptionsScreen() {
   const theme = useTheme();
   const [views, setViews] = useState<SubView[]>([]);
-  const [candidates, setCandidates] = useState<SubscriptionCandidate[]>([]);
+  const [candidates, setCandidates] = useState<PendingCandidate[]>([]);
   const { permission, request } = useReminderPermission();
   const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -130,7 +130,7 @@ export default function SubscriptionsScreen() {
       scrollToRow(id);
       return;
     }
-    // 펼쳐서 내용이 길어진 뒤에 내려가야 끝까지 간다. onContentSizeChange에서 이어진다.
+    // 펼쳐서 내용이 길어진 뒤에 내려가야 끝까지 간다. 그 줄의 onLayout에서 이어진다.
     pendingRow.current = id;
     setOpenId(id);
   }
@@ -161,10 +161,6 @@ export default function SubscriptionsScreen() {
       <SafeAreaView style={styles.container} edges={['top']}>
         <ScrollView
           ref={scroll}
-          onContentSizeChange={() => {
-            if (pendingRow.current) scrollToRow(pendingRow.current);
-            pendingRow.current = null;
-          }}
           contentContainerStyle={styles.content}
           refreshControl={
             <RefreshControl
@@ -228,7 +224,7 @@ export default function SubscriptionsScreen() {
                       variant="secondary"
                       title="아니에요"
                       disabled={busyId !== null}
-                      onPress={() => run(c.merchant_key, () => saveCandidate(c, 'excluded'))}
+                      onPress={() => run(c.merchant_key, () => saveCandidate(c, c.dismissAs))}
                     />
                   </View>
                   <View style={styles.flex}>
@@ -265,7 +261,12 @@ export default function SubscriptionsScreen() {
               return (
                 <View
                   key={item.id}
-                  onLayout={(e) => (rowY.current[item.id] = e.nativeEvent.layout.y)}
+                  onLayout={(e) => {
+                    rowY.current[item.id] = e.nativeEvent.layout.y;
+                    if (pendingRow.current !== item.id) return;
+                    pendingRow.current = null;
+                    scrollToRow(item.id);
+                  }}
                   style={index > 0 && { borderTopWidth: 1, borderTopColor: theme.line }}>
                   <Pressable
                     accessibilityRole="button"

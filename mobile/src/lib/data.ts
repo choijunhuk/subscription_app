@@ -41,10 +41,10 @@ export async function updateSubscription(id: string, patch: SubscriptionPatch): 
   if (error) throw error;
 }
 
-/** 구독 후보 확정('active') 또는 제외('excluded'). name을 주면 그 이름으로 저장한다. */
+/** 구독 후보 확정('active'), 제외('excluded'), 해지 유지('cancelled'). name을 주면 그 이름으로 저장한다. */
 export async function saveCandidate(
   candidate: SubscriptionCandidate,
-  status: 'active' | 'excluded',
+  status: 'active' | 'excluded' | 'cancelled',
   name?: string,
 ): Promise<void> {
   if (isDemoMode) return demoStore.saveCandidate(candidate, status, name);

@@ -1,7 +1,7 @@
 -- 권한(RLS)과 저장 함수 검증. 실행: npm run db:test
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(37);
+select plan(39);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'a@example.test'),
@@ -173,6 +173,18 @@ set local role authenticated;
 select throws_ok(
   $$ update public.payments set subscription_id = current_setting('test.a_netflix')::uuid $$,
   '23503', null, 'B의 결제를 A의 구독에 연결할 수 없다');
+
+-- 해지한 뒤 다시 결제해 후보로 올라온 서비스를 거절하면, 해지 상태와 결제 기록이 그대로 남는다.
+update public.subscriptions set status = 'cancelled' where merchant_key = 'netflix';
+select public.register_payment('netflix', '넷플릭스', 17000, '2027-01-25');
+select public.register_payment('netflix', '넷플릭스', 17000, '2027-02-25');
+select is(
+  (public.save_subscription('netflix', '넷플릭스', 17000, '2027-02-25', p_status => 'cancelled')).status,
+  'cancelled', '해지한 서비스의 후보를 거절하면 해지 상태로 남는다');
+select is(
+  (select count(*) from public.payments p join public.subscriptions s on s.id = p.subscription_id
+    where s.merchant_key = 'netflix' and s.status = 'cancelled'),
+  3::bigint, '거절한 뒤에도 결제 세 건이 구독에 연결돼 있다');
 
 -- 나눠 내기: 기본은 혼자이고, 1명에서 20명까지만 받는다.
 select is((select count(*) from public.subscriptions where split_count <> 1), 0::bigint, '나눠 내는 사람 수의 기본값은 1이다');

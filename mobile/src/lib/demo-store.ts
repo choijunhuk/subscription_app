@@ -113,6 +113,19 @@ let state = seed();
 let seq = 0;
 const nextId = (prefix: string) => `${prefix}-${Date.now()}-${++seq}`;
 
+type Billing = Pick<SubRow, 'amount' | 'currency' | 'anchor_date' | 'started_on'>;
+
+/** DB 함수와 같은 규칙: 금액은 더 최근 결제일 때만 바꾸고, 기간은 넓히기만 한다. */
+function latest(saved: SubRow, next: Billing): Billing {
+  const newer = next.anchor_date >= saved.anchor_date ? next : saved;
+  return {
+    amount: newer.amount,
+    currency: newer.currency,
+    anchor_date: newer.anchor_date,
+    started_on: next.started_on < saved.started_on ? next.started_on : saved.started_on,
+  };
+}
+
 export const demoStore = {
   async subscriptions(): Promise<SubRow[]> {
     return state.subs.map((s) => ({ ...s }));
@@ -153,7 +166,7 @@ export const demoStore = {
       subId = inactive.id;
       state.subs = state.subs.map((s) =>
         s.id === inactive.id
-          ? { ...s, status: 'active', amount: payment.amount, currency: payment.currency, anchor_date: payment.paidOn }
+          ? { ...s, status: 'active', ...latest(s, { ...payment, anchor_date: payment.paidOn, started_on: payment.paidOn }) }
           : s,
       );
     } else if (subscribe && !state.subs.some((s) => s.merchant_key === payment.merchantKey)) {
@@ -201,7 +214,7 @@ export const demoStore = {
     return { paymentId, subscriptionId: subId, duplicate: false };
   },
 
-  async saveCandidate(candidate: SubscriptionCandidate, status: 'active' | 'excluded', name?: string) {
+  async saveCandidate(candidate: SubscriptionCandidate, status: 'active' | 'excluded' | 'cancelled', name?: string) {
     const existing = state.subs.find((s) => s.merchant_key === candidate.merchant_key);
     const fields = {
       name: name ?? candidate.name,
@@ -217,7 +230,7 @@ export const demoStore = {
     let subId: string;
     if (existing) {
       subId = existing.id;
-      state.subs = state.subs.map((s) => (s.id === existing.id ? { ...s, ...fields } : s));
+      state.subs = state.subs.map((s) => (s.id === existing.id ? { ...s, ...fields, ...latest(s, candidate) } : s));
     } else {
       subId = nextId('sub');
       state.subs = [
@@ -225,7 +238,7 @@ export const demoStore = {
         { id: subId, user_id: USER, merchant_key: candidate.merchant_key, card_last4: null, notify_days_before: 1, split_count: 1, created_at: now(), ...fields },
       ];
     }
-    if (status === 'active') {
+    if (status !== 'excluded') {
       state.pays = state.pays.map((p) =>
         candidate.payment_ids.includes(p.id) && p.subscription_id === null && p.currency === candidate.currency
           ? { ...p, subscription_id: subId }

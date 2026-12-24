@@ -116,7 +116,7 @@ export function detectRecurring(
 }
 
 /** supabase.rpc('save_subscription', ...)에 그대로 넘길 인자. 확정은 'active', 제외는 'excluded'. */
-export function toSaveSubscriptionArgs(candidate: SubscriptionCandidate, status: 'active' | 'excluded') {
+export function toSaveSubscriptionArgs(candidate: SubscriptionCandidate, status: 'active' | 'excluded' | 'cancelled') {
   return {
     p_merchant_key: candidate.merchant_key,
     p_name: candidate.name,

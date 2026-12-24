@@ -65,13 +65,21 @@ export function activeSubscriptionViews(rows: SubscriptionRowT[], today = localT
     .sort((a, b) => a.dDay - b.dDay);
 }
 
+/** dismissAs: "아니에요"를 눌렀을 때 저장할 상태. 해지한 구독을 제외로 바꾸면 지난 지출이 리포트에서 빠지므로 해지로 둔다. */
+export type PendingCandidate = SubscriptionCandidate & { dismissAs: 'excluded' | 'cancelled' };
+
 /**
  * 구독 후보. 사용 중이거나 후보에서 제외한 가맹점은 빼서 다시 뜨지 않게 한다.
- * 해지한 뒤에 다시 결제한 서비스는 후보로 올린다. 해지 전 결제는 구독에 연결돼 있어 여기 들어오지 않는다.
+ * 해지한 뒤에 다시 결제한 서비스는 쓰던 이름 그대로 후보로 올린다. 해지 전 결제는 구독에 연결돼 있어 여기 들어오지 않는다.
  */
-export function pendingCandidates(payments: PaymentRowT[], subscriptions: SubscriptionRowT[]): SubscriptionCandidate[] {
-  const known = new Set(subscriptions.filter((s) => s.status !== 'cancelled').map((s) => s.merchant_key));
-  return detectRecurring(payments).filter((c) => !known.has(c.merchant_key));
+export function pendingCandidates(payments: PaymentRowT[], subscriptions: SubscriptionRowT[]): PendingCandidate[] {
+  const byMerchant = new Map(subscriptions.map((s) => [s.merchant_key, s]));
+  return detectRecurring(payments).flatMap((c): PendingCandidate[] => {
+    const saved = byMerchant.get(c.merchant_key);
+    if (!saved) return [{ ...c, dismissAs: 'excluded' }];
+    if (saved.status !== 'cancelled') return [];
+    return [{ ...c, name: saved.name, category: saved.category, dismissAs: 'cancelled' }];
+  });
 }
 
 /** 환율을 아는 통화는 원화로 바꿔 더하고, 모르는 통화는 그대로 남긴다. */

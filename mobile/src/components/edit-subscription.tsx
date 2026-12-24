@@ -9,7 +9,7 @@ import { Button, Choice, Field, Notice } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import type { Category } from '@/lib/backend';
 import { type SubscriptionPatch, updateSubscription } from '@/lib/data';
-import { checkNameAndAmount } from '@/lib/draft';
+import { checkNameAndAmount, DATE_ERROR, isValidDate } from '@/lib/draft';
 import { describeError } from '@/lib/errors';
 import { CATEGORY_OPTIONS, CYCLE_OPTIONS, formatMoney } from '@/lib/format';
 import type { SubView } from '@/lib/insights';
@@ -37,6 +37,10 @@ export function EditSubscription({ view, onClose, onSaved }: { view: SubView; on
     const checked = checkNameAndAmount(name, amount);
     if (!checked.ok) {
       setError(checked.error);
+      return;
+    }
+    if (!isValidDate(paidOn)) {
+      setError(DATE_ERROR);
       return;
     }
     const patch: SubscriptionPatch = {
