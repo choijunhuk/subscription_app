@@ -60,13 +60,15 @@ export default function AddPaymentScreen() {
     setText(shared);
     analyze(shared, 'share');
   });
+  // 저장하는 동안 온 문자는 저장이 끝난 뒤에 받는다. 먼저 받으면 저장이 끝나면서 지워진다.
   useEffect(() => {
+    if (saving) return;
     openShared();
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') openShared();
     });
     return () => subscription.remove();
-  }, []);
+  }, [saving]);
 
   function analyze(message: string, source: 'paste' | 'share') {
     setInputNotice(null);
@@ -94,7 +96,7 @@ export default function AddPaymentScreen() {
 
     setReview({
       mode: 'manual',
-      source: 'manual',
+      source: source === 'share' ? 'share' : 'manual',
       draft: draftFromPartial(result.partial),
       confidence: null,
       warnings: [],

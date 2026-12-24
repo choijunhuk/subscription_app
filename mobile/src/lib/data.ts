@@ -121,7 +121,7 @@ export async function fetchAdvice(): Promise<Advice> {
     const { code } = await error.context.json().catch(() => ({}));
     throw new Error(ADVICE_ERROR[code] ?? '지금은 AI 분석을 쓸 수 없어요. 나중에 다시 시도해 주세요.');
   }
-  if (error || !data) throw error ?? new Error('AI 답을 받지 못했어요.');
+  if (error || !data) throw new Error('AI 답을 받지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.');
   return data;
 }
 
